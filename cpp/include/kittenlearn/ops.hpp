@@ -56,8 +56,9 @@ template <class T> Tensor<T> exp(const Tensor<T> &a) {
 template <class T> Tensor<T> tanh(const Tensor<T> &a) {
   return unary_op(a, kernels::Unary::Tanh);
 }
-template <class T> Tensor<T> pow(const Tensor<T> &a, T exponent) {
-  return unary_op(a, kernels::Unary::Pow, exponent);
+template <class T, class U, std::enable_if_t<std::is_arithmetic_v<U>, int> = 0>
+Tensor<T> pow(const Tensor<T> &a, U exponent) {
+  return unary_op(a, kernels::Unary::Pow, static_cast<T>(exponent));
 }
 template <class T> Tensor<T> matmul(const Tensor<T> &a, const Tensor<T> &b) {
   using C = kernels::Cpu<T>;

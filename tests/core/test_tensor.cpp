@@ -121,3 +121,17 @@ TEST_CASE("Backward uses saved outputs and preserves vector input shapes",
   sum(matmul(v, w)).backward();
   REQUIRE(v.grad().isApprox(MatRM<double>::Constant(2, 1, 9)));
 }
+
+TEST_CASE("Float32 powers accept integer and double exponents",
+          "[tensor][float32]") {
+  Tensor<> a(Shape{1, 1}, true, 2);
+  auto squared = pow(a, 2);
+  squared.backward();
+  REQUIRE(squared.item() == 4);
+  REQUIRE(a.grad()(0, 0) == 4);
+  a.zero_grad();
+  auto cubed = pow(a, 3.0);
+  cubed.backward();
+  REQUIRE(cubed.item() == 8);
+  REQUIRE(a.grad()(0, 0) == 12);
+}
