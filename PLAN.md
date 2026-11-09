@@ -206,9 +206,9 @@ Phases are ordered so that something builds and tests pass at the end of each on
 
 ### Phase 1 — Engine core redesign (C++)
 **Tensor and storage**
-- [ ] `Device` enum (only `CPU` for now) and a `Dtype` enum or tag
-- [ ] `Storage<T>`: shared, aligned buffer plus device
-- [ ] `Shape`/strides (N-D shape stored; ops validate ≤2-D for now)
+- [x] `Device` enum (only `CPU` for now) and a `Dtype` enum or tag
+- [x] `Storage<T>`: shared, aligned buffer plus device
+- [x] `Shape`/strides (N-D shape stored; ops validate ≤2-D for now)
 - [ ] `TensorImpl<T>` + `Tensor<T>` handle (`shared_ptr<TensorImpl>`); make `data`/`grad` private
 - [ ] Row-major alias: `template<class T> using MatRM = Eigen::Matrix<T, Dynamic, Dynamic, RowMajor>`, and `eigen()` accessors return `Eigen::Map<MatRM<T>>`
 - [ ] Template on scalar type, with explicit instantiation for `float` and `double` in `src/`

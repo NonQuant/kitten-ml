@@ -13,6 +13,12 @@ add_library(kittenlearn INTERFACE)
 target_include_directories(kittenlearn INTERFACE ${CMAKE_SOURCE_DIR}/cpp/include)
 target_link_libraries(kittenlearn INTERFACE Eigen3::Eigen)
 
+# Phase 1 explicit scalar instantiations; the interface remains until Phase 2.
+add_library(kittenlearn_engine OBJECT cpp/src/core/storage.cpp)
+target_include_directories(kittenlearn_engine PRIVATE ${CMAKE_SOURCE_DIR}/cpp/include)
+target_link_libraries(kittenlearn_engine PRIVATE Eigen3::Eigen)
+target_sources(kittenlearn INTERFACE $<TARGET_OBJECTS:kittenlearn_engine>)
+
 # Neural-network demo
 add_executable(demo src/main.cpp)
 target_link_libraries(demo PRIVATE kittenlearn)
@@ -33,6 +39,7 @@ add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
                      tests/classical/test_kmeans.cpp
                      tests/classical/test_pca.cpp)
 target_sources(tests PRIVATE
+  tests/core/test_storage.cpp
   tests/data/test_csv.cpp
   tests/data/test_split.cpp
   tests/preprocessing/test_standard_scaler.cpp
