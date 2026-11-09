@@ -15,7 +15,8 @@ public:
     if (!mean.allFinite() || !scale.allFinite())
       throw std::invalid_argument("scaler statistics overflowed");
     for (Eigen::Index column = 0; column < scale.size(); ++column)
-      if (scale(column) == 0) scale(column) = 1;
+      if (scale(column) == 0)
+        scale(column) = 1;
     mean_ = std::move(mean);
     scale_ = std::move(scale);
     return *this;
@@ -43,7 +44,8 @@ public:
 
 private:
   void require_fitted() const {
-    if (!is_fitted()) throw std::logic_error("StandardScaler must be fitted");
+    if (!is_fitted())
+      throw std::logic_error("StandardScaler must be fitted");
   }
   Eigen::RowVectorXd mean_, scale_;
 };

@@ -59,14 +59,13 @@ private:
 using TensorPtr = std::shared_ptr<Tensor>;
 
 inline TensorPtr operator+(const TensorPtr &a, const TensorPtr &b) {
-  bool broadcast_a = a->data.rows() == 1 &&
-                     a->data.cols() == b->data.cols() && b->data.rows() > 1;
-  bool broadcast_b = b->data.rows() == 1 &&
-                     b->data.cols() == a->data.cols() && a->data.rows() > 1;
+  bool broadcast_a = a->data.rows() == 1 && a->data.cols() == b->data.cols() &&
+                     b->data.rows() > 1;
+  bool broadcast_b = b->data.rows() == 1 && b->data.cols() == a->data.cols() &&
+                     a->data.rows() > 1;
   Eigen::MatrixXd data;
 
-  if (a->data.rows() == b->data.rows() &&
-      a->data.cols() == b->data.cols())
+  if (a->data.rows() == b->data.rows() && a->data.cols() == b->data.cols())
     data = a->data + b->data;
   else if (broadcast_a)
     data = b->data.rowwise() + a->data.row(0);

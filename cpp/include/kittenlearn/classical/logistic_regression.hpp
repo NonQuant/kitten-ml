@@ -21,10 +21,12 @@ public:
     Eigen::MatrixXd targets(y.size(), 1);
     for (Eigen::Index row = 0; row < y.size(); ++row) {
       if (y(row) != low && y(row) != high)
-        throw std::invalid_argument("LogisticRegression supports only two classes");
+        throw std::invalid_argument(
+            "LogisticRegression supports only two classes");
       targets(row, 0) = y(row) == high ? 1.0 : 0.0;
     }
-    weights_ = detail::train_linear_model(X, targets, learning_rate_, iterations_, true);
+    weights_ = detail::train_linear_model(X, targets, learning_rate_,
+                                          iterations_, true);
     low_ = low;
     high_ = high;
     return *this;
@@ -37,7 +39,8 @@ public:
 
   // One probability per sample, for the larger of the two class labels.
   Eigen::VectorXd predict_proba(const Eigen::MatrixXd &X) const {
-    if (!is_fitted()) throw std::logic_error("LogisticRegression must be fitted");
+    if (!is_fitted())
+      throw std::logic_error("LogisticRegression must be fitted");
     detail::validate_feature_count(X, weights_.rows() - 1);
     auto logits = std::make_shared<Tensor>(
         (X * weights_.topRows(X.cols())).array() + weights_(X.cols(), 0));
@@ -48,9 +51,8 @@ public:
   }
 
   Eigen::VectorXi predict(const Eigen::MatrixXd &X) const {
-    return predict_proba(X).unaryExpr([this](double p) {
-      return p >= 0.5 ? high_ : low_;
-    });
+    return predict_proba(X).unaryExpr(
+        [this](double p) { return p >= 0.5 ? high_ : low_; });
   }
 
   bool is_fitted() const noexcept { return weights_.size() > 0; }

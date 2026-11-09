@@ -98,7 +98,8 @@ private:
 
     centroids_.resize(n_clusters_, X.cols());
     for (Eigen::Index cluster = 0; cluster < n_clusters_; ++cluster)
-      centroids_.row(cluster) = X.row(indices[static_cast<std::size_t>(cluster)]);
+      centroids_.row(cluster) =
+          X.row(indices[static_cast<std::size_t>(cluster)]);
   }
 
   static Eigen::VectorXi assign(const Eigen::MatrixXd &X,

@@ -27,8 +27,8 @@ public:
     auto out = std::make_shared<Tensor>(value);
     out->parents = {prediction, target};
     out->backward_fn = [prediction, target, out, difference]() {
-      const double scale = 2.0 * out->grad(0, 0) /
-                           static_cast<double>(difference.size());
+      const double scale =
+          2.0 * out->grad(0, 0) / static_cast<double>(difference.size());
       prediction->grad += scale * difference;
       target->grad -= scale * difference;
     };
@@ -47,22 +47,19 @@ public:
     if (!logits || !target)
       throw std::invalid_argument("CrossEntropyLoss inputs must not be null");
     if (logits->data.rows() == 0 || logits->data.cols() == 0)
-      throw std::invalid_argument(
-          "CrossEntropyLoss inputs must not be empty");
+      throw std::invalid_argument("CrossEntropyLoss inputs must not be empty");
 
-    const bool class_indices = target->data.rows() == logits->data.rows() &&
-                               target->data.cols() == 1;
-    const bool distributions =
-        target->data.rows() == logits->data.rows() &&
-        target->data.cols() == logits->data.cols();
+    const bool class_indices =
+        target->data.rows() == logits->data.rows() && target->data.cols() == 1;
+    const bool distributions = target->data.rows() == logits->data.rows() &&
+                               target->data.cols() == logits->data.cols();
     if (!class_indices && !distributions)
       throw std::invalid_argument(
           "CrossEntropyLoss target must contain one class index per row or "
           "have the same shape as logits");
 
     Eigen::MatrixXd probabilities(logits->data.rows(), logits->data.cols());
-    Eigen::MatrixXd log_probabilities(logits->data.rows(),
-                                      logits->data.cols());
+    Eigen::MatrixXd log_probabilities(logits->data.rows(), logits->data.cols());
 
     for (Eigen::Index row = 0; row < logits->data.rows(); ++row) {
       const double maximum = logits->data.row(row).maxCoeff();
@@ -79,8 +76,8 @@ public:
     if (class_indices) {
       for (Eigen::Index row = 0; row < target->data.rows(); ++row) {
         const double value = target->data(row, 0);
-        if (!std::isfinite(value) || std::floor(value) != value || value < 0.0 ||
-            value >= static_cast<double>(logits->data.cols()))
+        if (!std::isfinite(value) || std::floor(value) != value ||
+            value < 0.0 || value >= static_cast<double>(logits->data.cols()))
           throw std::invalid_argument(
               "CrossEntropyLoss class index is out of range");
         effective_target(row, static_cast<Eigen::Index>(value)) = 1.0;
@@ -100,20 +97,17 @@ public:
 
     auto out = std::make_shared<Tensor>(value);
     out->parents = {logits, target};
-    out->backward_fn = [logits, target, out, probabilities,
-                        log_probabilities, effective_target, class_indices,
-                        batch_size]() {
-      const Eigen::VectorXd target_totals =
-          effective_target.rowwise().sum();
-      Eigen::MatrixXd logits_gradient = probabilities.array().colwise() *
-                                        target_totals.array();
+    out->backward_fn = [logits, target, out, probabilities, log_probabilities,
+                        effective_target, class_indices, batch_size]() {
+      const Eigen::VectorXd target_totals = effective_target.rowwise().sum();
+      Eigen::MatrixXd logits_gradient =
+          probabilities.array().colwise() * target_totals.array();
       logits_gradient -= effective_target;
       logits->grad += (out->grad(0, 0) / batch_size) * logits_gradient;
 
       // Integer class labels are discrete and therefore have no derivative.
       if (!class_indices)
-        target->grad -=
-            (out->grad(0, 0) / batch_size) * log_probabilities;
+        target->grad -= (out->grad(0, 0) / batch_size) * log_probabilities;
     };
     return out;
   }

@@ -24,7 +24,7 @@ inline data::Dataset make_xor() {
 }
 
 inline data::Dataset make_blobs(Eigen::Index n_samples, Eigen::Index n_centers,
-                          std::uint32_t seed) {
+                                std::uint32_t seed) {
   if (n_samples < 0)
     throw std::invalid_argument("n_samples must not be negative");
   if (n_centers <= 0)
@@ -58,8 +58,9 @@ inline data::Dataset make_blobs(Eigen::Index n_samples, Eigen::Index n_centers,
   return {std::move(X), std::move(y)};
 }
 
-inline data::Dataset make_regression(Eigen::Index n_samples, Eigen::Index n_features,
-                               double noise, std::uint32_t seed) {
+inline data::Dataset make_regression(Eigen::Index n_samples,
+                                     Eigen::Index n_features, double noise,
+                                     std::uint32_t seed) {
   if (n_samples < 0)
     throw std::invalid_argument("n_samples must not be negative");
   if (n_features <= 0)

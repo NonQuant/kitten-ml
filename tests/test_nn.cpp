@@ -64,10 +64,9 @@ TEST_CASE("CrossEntropyLoss is stable and differentiates logits",
 
   loss->backward();
   Eigen::MatrixXd probabilities(2, 3);
-  probabilities << 0.2447284711, 0.6652409558, 0.0900305732,
-      0.0900305732, 0.6652409558, 0.2447284711;
-  REQUIRE(logits->grad.isApprox((probabilities - target_data) / 2.0,
-                                1e-9));
+  probabilities << 0.2447284711, 0.6652409558, 0.0900305732, 0.0900305732,
+      0.6652409558, 0.2447284711;
+  REQUIRE(logits->grad.isApprox((probabilities - target_data) / 2.0, 1e-9));
 }
 
 TEST_CASE("CrossEntropyLoss accepts class-index targets", "[nn][loss]") {
@@ -87,10 +86,10 @@ TEST_CASE("CrossEntropyLoss accepts class-index targets", "[nn][loss]") {
 
 TEST_CASE("SGD updates parameters and clears their gradients",
           "[nn][optimizer]") {
-  auto first = std::make_shared<Tensor>(
-      (Eigen::MatrixXd(1, 2) << 1.0, -2.0).finished());
-  auto second = std::make_shared<Tensor>(
-      (Eigen::MatrixXd(2, 1) << 3.0, 4.0).finished());
+  auto first =
+      std::make_shared<Tensor>((Eigen::MatrixXd(1, 2) << 1.0, -2.0).finished());
+  auto second =
+      std::make_shared<Tensor>((Eigen::MatrixXd(2, 1) << 3.0, 4.0).finished());
   first->grad << 0.5, -1.0;
   second->grad << 2.0, -0.5;
 
@@ -107,8 +106,7 @@ TEST_CASE("SGD updates parameters and clears their gradients",
   REQUIRE(second->grad.isZero());
 }
 
-TEST_CASE("SGD can clear gradients without taking a step",
-          "[nn][optimizer]") {
+TEST_CASE("SGD can clear gradients without taking a step", "[nn][optimizer]") {
   auto parameter =
       std::make_shared<Tensor>(Eigen::MatrixXd::Constant(2, 2, 1.0));
   parameter->grad.setConstant(3.0);

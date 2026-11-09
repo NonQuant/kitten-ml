@@ -15,9 +15,8 @@ int main() {
   nn::Linear hidden_layer(2, 4);
   nn::Linear output_layer(4, 1);
   nn::MSELoss loss_function;
-  nn::SGD optimizer({hidden_layer.W, hidden_layer.b, output_layer.W,
-                     output_layer.b},
-                    0.1);
+  nn::SGD optimizer(
+      {hidden_layer.W, hidden_layer.b, output_layer.W, output_layer.b}, 0.1);
 
   double initial_loss = std::numeric_limits<double>::quiet_NaN();
   double final_loss = std::numeric_limits<double>::quiet_NaN();

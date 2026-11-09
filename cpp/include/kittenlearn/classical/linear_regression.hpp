@@ -14,12 +14,14 @@ public:
 
   LinearRegression &fit(const Eigen::MatrixXd &X, const Eigen::MatrixXd &y) {
     detail::validate_supervised(X, y);
-    weights_ = detail::train_linear_model(X, y, learning_rate_, iterations_, false);
+    weights_ =
+        detail::train_linear_model(X, y, learning_rate_, iterations_, false);
     return *this;
   }
 
   Eigen::MatrixXd predict(const Eigen::MatrixXd &X) const {
-    if (!is_fitted()) throw std::logic_error("LinearRegression must be fitted");
+    if (!is_fitted())
+      throw std::logic_error("LinearRegression must be fitted");
     detail::validate_feature_count(X, weights_.rows() - 1);
     return (X * weights_.topRows(X.cols())).rowwise() +
            weights_.bottomRows(1).row(0);

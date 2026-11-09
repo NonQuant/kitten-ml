@@ -17,7 +17,8 @@ inline void release_training_graph(const TensorPtr &node) {
 
 inline void validate_descent(double learning_rate, int iterations) {
   if (!std::isfinite(learning_rate) || learning_rate <= 0 || iterations <= 0)
-    throw std::invalid_argument("learning_rate and iterations must be positive");
+    throw std::invalid_argument(
+        "learning_rate and iterations must be positive");
 }
 
 inline Eigen::MatrixXd train_linear_model(const Eigen::MatrixXd &X,
@@ -27,8 +28,8 @@ inline Eigen::MatrixXd train_linear_model(const Eigen::MatrixXd &X,
   Eigen::MatrixXd design(X.rows(), X.cols() + 1);
   design.leftCols(X.cols()) = X;
   design.col(X.cols()).setOnes();
-  auto weights = std::make_shared<Tensor>(
-      Eigen::MatrixXd::Zero(design.cols(), y.cols()));
+  auto weights =
+      std::make_shared<Tensor>(Eigen::MatrixXd::Zero(design.cols(), y.cols()));
   nn::SGD optimizer({weights}, learning_rate);
   for (int epoch = 0; epoch < iterations; ++epoch) {
     auto input = std::make_shared<Tensor>(design);
@@ -38,9 +39,13 @@ inline Eigen::MatrixXd train_linear_model(const Eigen::MatrixXd &X,
     if (logistic) {
       auto probabilities = sigmoid(logits);
       Eigen::MatrixXd value(1, 1);
-      value(0, 0) = logits->data.binaryExpr(y, [](double z, double t) {
-        return std::max(z, 0.0) - z * t + std::log1p(std::exp(-std::abs(z)));
-      }).mean();
+      value(0, 0) = logits->data
+                        .binaryExpr(y,
+                                    [](double z, double t) {
+                                      return std::max(z, 0.0) - z * t +
+                                             std::log1p(std::exp(-std::abs(z)));
+                                    })
+                        .mean();
       loss = std::make_shared<Tensor>(value);
       loss->parents = {logits};
       Eigen::MatrixXd derivative = (probabilities->data - y) / y.size();
@@ -58,7 +63,8 @@ inline Eigen::MatrixXd train_linear_model(const Eigen::MatrixXd &X,
     const bool finite = weights->data.allFinite();
     release_training_graph(loss);
     if (!finite)
-      throw std::runtime_error("gradient descent diverged; reduce learning_rate");
+      throw std::runtime_error(
+          "gradient descent diverged; reduce learning_rate");
   }
   return weights->data;
 }

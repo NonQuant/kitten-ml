@@ -45,7 +45,8 @@ public:
         detail::squared_euclidean_distances(X, X_train_);
     Eigen::VectorXi predictions(X.rows());
 
-    std::vector<Eigen::Index> indices(static_cast<std::size_t>(X_train_.rows()));
+    std::vector<Eigen::Index> indices(
+        static_cast<std::size_t>(X_train_.rows()));
     std::iota(indices.begin(), indices.end(), Eigen::Index{0});
     for (Eigen::Index row = 0; row < X.rows(); ++row) {
       std::partial_sort(indices.begin(), indices.begin() + n_neighbors_,

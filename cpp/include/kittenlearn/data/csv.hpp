@@ -1,9 +1,9 @@
 #pragma once
 
-#include <kittenlearn/data/dataset.hpp>
 #include <cmath>
 #include <fstream>
 #include <istream>
+#include <kittenlearn/data/dataset.hpp>
 #include <locale>
 #include <sstream>
 #include <string>
@@ -19,7 +19,8 @@ struct CSVOptions {
 };
 
 namespace csv_detail {
-inline std::vector<std::string> fields(const std::string &line, char delimiter) {
+inline std::vector<std::string> fields(const std::string &line,
+                                       char delimiter) {
   std::vector<std::string> result;
   std::string field;
   bool quoted = false, closed = false;
@@ -34,7 +35,8 @@ inline std::vector<std::string> fields(const std::string &line, char delimiter) 
           quoted = false;
           closed = true;
         }
-      } else field += c;
+      } else
+        field += c;
     } else if (c == delimiter) {
       result.push_back(field);
       field.clear();
@@ -43,9 +45,11 @@ inline std::vector<std::string> fields(const std::string &line, char delimiter) 
       quoted = true;
     } else if (c == '"' || closed) {
       throw std::invalid_argument("malformed quoted field");
-    } else field += c;
+    } else
+      field += c;
   }
-  if (quoted) throw std::invalid_argument("unterminated quoted field");
+  if (quoted)
+    throw std::invalid_argument("unterminated quoted field");
   result.push_back(field);
   return result;
 }
@@ -60,13 +64,16 @@ inline Eigen::MatrixXd read_csv(std::istream &input, CSVOptions options = {}) {
   std::vector<double> values;
   while (std::getline(input, line)) {
     ++line_number;
-    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
     try {
       const auto fields = csv_detail::fields(line, options.delimiter);
-      if (line_number == 1) columns = fields.size();
+      if (line_number == 1)
+        columns = fields.size();
       if (fields.size() != columns)
         throw std::invalid_argument("inconsistent column count");
-      if (line_number == 1 && options.has_header) continue;
+      if (line_number == 1 && options.has_header)
+        continue;
       for (const auto &field : fields) {
         std::istringstream parser(field);
         parser.imbue(std::locale::classic());
@@ -86,7 +93,8 @@ inline Eigen::MatrixXd read_csv(std::istream &input, CSVOptions options = {}) {
   }
   if (input.bad() || (input.fail() && !input.eof()))
     throw std::runtime_error("failed reading CSV stream");
-  if (rows == 0) throw std::invalid_argument("CSV contains no data rows");
+  if (rows == 0)
+    throw std::invalid_argument("CSV contains no data rows");
   Eigen::MatrixXd matrix(rows, columns);
   for (std::size_t row = 0; row < rows; ++row)
     for (std::size_t column = 0; column < columns; ++column)
@@ -94,9 +102,11 @@ inline Eigen::MatrixXd read_csv(std::istream &input, CSVOptions options = {}) {
   return matrix;
 }
 
-inline Eigen::MatrixXd read_csv(const std::string &path, CSVOptions options = {}) {
+inline Eigen::MatrixXd read_csv(const std::string &path,
+                                CSVOptions options = {}) {
   std::ifstream input(path);
-  if (!input) throw std::runtime_error("cannot open CSV: " + path);
+  if (!input)
+    throw std::runtime_error("cannot open CSV: " + path);
   return read_csv(input, options);
 }
 

@@ -1,7 +1,7 @@
 #pragma once
 
-#include <kittenlearn/tensor.hpp>
 #include <Eigen/Dense>
+#include <kittenlearn/tensor.hpp>
 #include <stdexcept>
 #include <utility>
 

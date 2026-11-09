@@ -1,7 +1,7 @@
 #pragma once
 
-#include <kittenlearn/tensor.hpp>
 #include <cmath>
+#include <kittenlearn/tensor.hpp>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -38,9 +38,7 @@ inline TensorPtr sum(const TensorPtr &a) {
 
   out->parents = {a};
 
-  out->backward_fn = [a, out]() {
-    a->grad.array() += out->grad(0, 0);
-  };
+  out->backward_fn = [a, out]() { a->grad.array() += out->grad(0, 0); };
 
   return out;
 }
@@ -83,9 +81,9 @@ inline TensorPtr sigmoid(const TensorPtr &a) {
   out->parents = {a};
 
   out->backward_fn = [a, out]() {
-    a->grad += (out->grad.array() * out->data.array() *
-                (1.0 - out->data.array()))
-                   .matrix();
+    a->grad +=
+        (out->grad.array() * out->data.array() * (1.0 - out->data.array()))
+            .matrix();
   };
 
   return out;

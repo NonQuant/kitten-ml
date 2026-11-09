@@ -2,9 +2,9 @@
 
 #include <Eigen/Dense>
 
-#include <stdexcept>
 #include <map>
 #include <set>
+#include <stdexcept>
 
 namespace kittenlearn::metrics {
 
@@ -26,7 +26,8 @@ struct ConfusionMatrix {
 inline ConfusionMatrix confusion_matrix(const Eigen::VectorXi &truth,
                                         const Eigen::VectorXi &prediction) {
   if (truth.size() == 0 || truth.size() != prediction.size())
-    throw std::invalid_argument("metric inputs must be nonempty and equal-sized");
+    throw std::invalid_argument(
+        "metric inputs must be nonempty and equal-sized");
   std::set<int> classes;
   for (Eigen::Index i = 0; i < truth.size(); ++i) {
     classes.insert(truth(i));

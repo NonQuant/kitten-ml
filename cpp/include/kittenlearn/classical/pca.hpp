@@ -26,8 +26,8 @@ public:
 
     mean_ = X.colwise().mean();
     const Eigen::MatrixXd centered = X.rowwise() - mean_;
-    covariance_ = (centered.transpose() * centered) /
-                  static_cast<double>(X.rows() - 1);
+    covariance_ =
+        (centered.transpose() * centered) / static_cast<double>(X.rows() - 1);
 
     Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(covariance_);
     if (solver.info() != Eigen::Success)
@@ -37,7 +37,8 @@ public:
     explained_variance_.resize(n_components_);
     for (Eigen::Index component = 0; component < n_components_; ++component) {
       const Eigen::Index source = X.cols() - 1 - component;
-      components_.row(component) = solver.eigenvectors().col(source).transpose();
+      components_.row(component) =
+          solver.eigenvectors().col(source).transpose();
       explained_variance_(component) = solver.eigenvalues()(source);
     }
     fitted_ = true;

@@ -1,8 +1,9 @@
-#include <kittenlearn/classical.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <kittenlearn/classical.hpp>
 #include <limits>
 
-TEST_CASE("Decision tree learns recursive splits and arbitrary labels", "[tree]") {
+TEST_CASE("Decision tree learns recursive splits and arbitrary labels",
+          "[tree]") {
   Eigen::MatrixXd X(6, 1);
   X << 0, 1, 2, 3, 4, 5;
   Eigen::VectorXi y(6);
@@ -18,7 +19,8 @@ TEST_CASE("Decision tree learns recursive splits and arbitrary labels", "[tree]"
                     std::invalid_argument);
 }
 
-TEST_CASE("Linear regression learns slopes and intercepts with autograd", "[regression]") {
+TEST_CASE("Linear regression learns slopes and intercepts with autograd",
+          "[regression]") {
   Eigen::MatrixXd X(5, 1);
   X << -2, -1, 0, 1, 2;
   Eigen::MatrixXd y(5, 2);
@@ -34,7 +36,8 @@ TEST_CASE("Linear regression learns slopes and intercepts with autograd", "[regr
   REQUIRE(model.fit(X, y).predict(X).isApprox(y, 1e-7));
 }
 
-TEST_CASE("Logistic regression learns binary labels and sigmoid probabilities", "[logistic]") {
+TEST_CASE("Logistic regression learns binary labels and sigmoid probabilities",
+          "[logistic]") {
   Eigen::MatrixXd X(6, 1);
   X << -3, -2, -1, 1, 2, 3;
   Eigen::VectorXi y(6);
@@ -54,7 +57,8 @@ TEST_CASE("Logistic regression learns binary labels and sigmoid probabilities", 
   REQUIRE_THROWS_AS(model.fit(X, y), std::invalid_argument);
 }
 
-TEST_CASE("Gradient estimators reject invalid inputs", "[regression][logistic]") {
+TEST_CASE("Gradient estimators reject invalid inputs",
+          "[regression][logistic]") {
   REQUIRE_THROWS_AS(kittenlearn::classical::LinearRegression(0),
                     std::invalid_argument);
   REQUIRE_THROWS_AS(kittenlearn::classical::LogisticRegression(0.1, 0),

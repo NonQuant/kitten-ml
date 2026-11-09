@@ -1,7 +1,7 @@
 #pragma once
 
-#include <kittenlearn/detail/validation.hpp>
 #include <algorithm>
+#include <kittenlearn/detail/validation.hpp>
 #include <map>
 #include <memory>
 #include <numeric>
@@ -50,8 +50,8 @@ public:
     for (Eigen::Index row = 0; row < X.rows(); ++row) {
       const Node *node = root_.get();
       while (node->feature >= 0)
-        node = X(row, node->feature) <= node->threshold
-                   ? node->left.get() : node->right.get();
+        node = X(row, node->feature) <= node->threshold ? node->left.get()
+                                                        : node->right.get();
       result(row) = node->label;
     }
     return result;
@@ -61,7 +61,8 @@ public:
 
 private:
   static double gini(const std::map<int, int> &counts, std::size_t size) {
-    if (size == 0) return 0;
+    if (size == 0)
+      return 0;
     double value = 1;
     for (const auto &[label, count] : counts) {
       const double p = static_cast<double>(count) / size;
@@ -76,10 +77,14 @@ private:
                               int depth) const {
     auto node = std::make_unique<Node>();
     std::map<int, int> counts;
-    for (auto row : rows) ++counts[y(row)];
+    for (auto row : rows)
+      ++counts[y(row)];
     int majority = -1;
     for (const auto &[label, count] : counts)
-      if (count > majority) { majority = count; node->label = label; }
+      if (count > majority) {
+        majority = count;
+        node->label = label;
+      }
     if (counts.size() == 1 || depth >= max_depth_ ||
         rows.size() < static_cast<std::size_t>(min_samples_split_))
       return node;
@@ -87,28 +92,31 @@ private:
     double best = gini(counts, rows.size());
     for (Eigen::Index feature = 0; feature < X.cols(); ++feature) {
       auto sorted = rows;
-      std::sort(sorted.begin(), sorted.end(), [&](auto a, auto b) {
-        return X(a, feature) < X(b, feature);
-      });
+      std::sort(sorted.begin(), sorted.end(),
+                [&](auto a, auto b) { return X(a, feature) < X(b, feature); });
       std::map<int, int> left, right = counts;
       for (std::size_t i = 1; i < sorted.size(); ++i) {
         ++left[y(sorted[i - 1])];
         --right[y(sorted[i - 1])];
         const double lower = X(sorted[i - 1], feature);
         const double upper = X(sorted[i], feature);
-        if (lower == upper) continue;
+        if (lower == upper)
+          continue;
         const double score =
-            (i * gini(left, i) + (rows.size() - i) *
-             gini(right, rows.size() - i)) / rows.size();
+            (i * gini(left, i) +
+             (rows.size() - i) * gini(right, rows.size() - i)) /
+            rows.size();
         if (score < best) {
           best = score;
           node->feature = feature;
           node->threshold = lower / 2 + upper / 2;
-          if (node->threshold >= upper) node->threshold = lower;
+          if (node->threshold >= upper)
+            node->threshold = lower;
         }
       }
     }
-    if (node->feature < 0) return node;
+    if (node->feature < 0)
+      return node;
     std::vector<Eigen::Index> left, right;
     for (auto row : rows)
       (X(row, node->feature) <= node->threshold ? left : right).push_back(row);

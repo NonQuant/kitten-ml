@@ -1,5 +1,5 @@
-#include <kittenlearn/classical/decision_tree.hpp>
 #include <iostream>
+#include <kittenlearn/classical/decision_tree.hpp>
 
 int main() {
   Eigen::MatrixXd X(6, 1);

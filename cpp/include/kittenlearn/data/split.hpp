@@ -1,9 +1,9 @@
 #pragma once
 
-#include <kittenlearn/data/dataset.hpp>
-#include <kittenlearn/detail/validation.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <kittenlearn/data/dataset.hpp>
+#include <kittenlearn/detail/validation.hpp>
 #include <numeric>
 #include <random>
 #include <vector>

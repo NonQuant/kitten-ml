@@ -5,8 +5,9 @@
 namespace kittenlearn::detail {
 
 // Returns D(i, j) = ||left.row(i) - right.row(j)||^2.
-inline Eigen::MatrixXd squared_euclidean_distances(
-    const Eigen::MatrixXd &left, const Eigen::MatrixXd &right) {
+inline Eigen::MatrixXd
+squared_euclidean_distances(const Eigen::MatrixXd &left,
+                            const Eigen::MatrixXd &right) {
   Eigen::VectorXd left_norms = left.rowwise().squaredNorm();
   Eigen::VectorXd right_norms = right.rowwise().squaredNorm();
   Eigen::MatrixXd distances =

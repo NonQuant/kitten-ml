@@ -1,11 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <kittenlearn/classical/kmeans.hpp>
 
-TEST_CASE("K-Means finds separated cluster centroids",
-          "[classical][kmeans]") {
+TEST_CASE("K-Means finds separated cluster centroids", "[classical][kmeans]") {
   Eigen::MatrixXd X(6, 2);
-  X << -5.0, -5.0, -5.0, -4.0, -4.0, -5.0,
-        5.0,  5.0,  5.0,  4.0,  4.0,  5.0;
+  X << -5.0, -5.0, -5.0, -4.0, -4.0, -5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 5.0;
 
   kittenlearn::classical::KMeans model(2, 100, 1e-10, 8);
   model.fit(X);
@@ -22,8 +20,7 @@ TEST_CASE("K-Means finds separated cluster centroids",
   REQUIRE(predictions(0) != predictions(1));
 }
 
-TEST_CASE("K-Means is reproducible for a fixed seed",
-          "[classical][kmeans]") {
+TEST_CASE("K-Means is reproducible for a fixed seed", "[classical][kmeans]") {
   Eigen::MatrixXd X = Eigen::MatrixXd::Random(20, 3);
   kittenlearn::classical::KMeans first(3, 50, 1e-6, 42);
   kittenlearn::classical::KMeans second(3, 50, 1e-6, 42);

@@ -9,7 +9,8 @@
 
 namespace kittenlearn::detail {
 
-inline void validate_features(const Eigen::MatrixXd &X, const char *name = "X") {
+inline void validate_features(const Eigen::MatrixXd &X,
+                              const char *name = "X") {
   if (X.rows() == 0 || X.cols() == 0)
     throw std::invalid_argument(std::string(name) + " must not be empty");
   if (!X.allFinite())
@@ -54,7 +55,8 @@ inline Eigen::VectorXi class_labels(const Eigen::MatrixXd &y) {
     if (!std::isfinite(value) || std::floor(value) != value ||
         value < static_cast<double>(std::numeric_limits<int>::min()) ||
         value > static_cast<double>(std::numeric_limits<int>::max()))
-      throw std::invalid_argument("classification targets must be integer-valued");
+      throw std::invalid_argument(
+          "classification targets must be integer-valued");
     labels(row) = static_cast<int>(value);
   }
   return labels;

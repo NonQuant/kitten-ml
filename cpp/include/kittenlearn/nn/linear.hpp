@@ -1,7 +1,7 @@
 #pragma once
 
-#include <kittenlearn/ops.hpp>
 #include <cmath>
+#include <kittenlearn/ops.hpp>
 
 namespace kittenlearn::nn {
 

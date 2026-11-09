@@ -68,8 +68,7 @@ TEST_CASE("DataLoader reset starts a new epoch", "[data][loader]") {
   REQUIRE(read_epoch(loader) == std::vector<int>{0, 1, 2, 3, 4});
 }
 
-TEST_CASE("DataLoader shuffling is seeded and reproducible",
-          "[data][loader]") {
+TEST_CASE("DataLoader shuffling is seeded and reproducible", "[data][loader]") {
   kittenlearn::data::DataLoader first(make_dataset(10), 4, true, 42);
   kittenlearn::data::DataLoader second(make_dataset(10), 4, true, 42);
   const std::vector<int> sequential{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};

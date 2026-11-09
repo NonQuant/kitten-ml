@@ -154,12 +154,10 @@ TEST_CASE("gradient check: sum", "[gradcheck]") {
 
   check_unary_gradient([](auto a) { return sum(a); }, data,
                        Eigen::MatrixXd::Constant(1, 1, 2.5));
-  check_unary_gradient(
-      [](auto a) { return sum(a, 0); }, data,
-      (Eigen::MatrixXd(1, 3) << 1.0, -2.0, 0.5).finished());
-  check_unary_gradient(
-      [](auto a) { return sum(a, 1); }, data,
-      (Eigen::MatrixXd(2, 1) << 1.5, -0.5).finished());
+  check_unary_gradient([](auto a) { return sum(a, 0); }, data,
+                       (Eigen::MatrixXd(1, 3) << 1.0, -2.0, 0.5).finished());
+  check_unary_gradient([](auto a) { return sum(a, 1); }, data,
+                       (Eigen::MatrixXd(2, 1) << 1.5, -0.5).finished());
 }
 
 TEST_CASE("gradient check: relu", "[gradcheck]") {

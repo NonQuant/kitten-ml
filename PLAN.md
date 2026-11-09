@@ -196,12 +196,12 @@ The Python submodule names deliberately follow sklearn's (`linear_model`, `neigh
 Phases are ordered so that something builds and tests pass at the end of each one.
 
 ### Phase 0 — Rename and repo hygiene
-- [ ] Rename the GitHub repo `kitten-ml` → `kitten-learn`
+- [ ] Rename the GitHub repo `kitten-ml` → `kitten-learn` (pending GitHub access; update `origin` after renaming)
 - [x] Rename the C++ namespace `kittenml` → `kittenlearn` and the include dir `include/kittenml` → `cpp/include/kittenlearn`
 - [x] Move `Dataset`, `Batch` and `DataLoader` out of the root namespace (they get replaced in Phase 5)
-- [ ] Remove `.vscode/` from the repo and add it to `.gitignore`
-- [ ] Add `LICENSE` (MIT or Apache-2.0)
-- [ ] Add `.clang-format`, and `ruff` config in `pyproject.toml`
+- [x] Remove `.vscode/` from the repo and add it to `.gitignore`
+- [x] Add `LICENSE` (MIT or Apache-2.0)
+- [x] Add `.clang-format`, and `ruff` config in `pyproject.toml`
 - [x] Tag the current state `pre-restructure` so the old version stays reachable
 
 ### Phase 1 — Engine core redesign (C++)

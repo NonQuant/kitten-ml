@@ -7,8 +7,7 @@
 TEST_CASE("PCA projects onto the highest-variance direction",
           "[classical][pca]") {
   Eigen::MatrixXd X(5, 2);
-  X << -2.0, -2.0, -1.0, -1.0, 0.0, 0.0,
-        1.0,  1.0,  2.0,  2.0;
+  X << -2.0, -2.0, -1.0, -1.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0;
 
   kittenlearn::classical::PCA model(1);
   const Eigen::MatrixXd projected = model.fit_transform(X);
