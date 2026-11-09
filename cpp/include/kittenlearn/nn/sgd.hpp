@@ -1,42 +1,30 @@
 #pragma once
-
-#include <kittenlearn/tensor.hpp>
-
 #include <cmath>
-#include <stdexcept>
-#include <utility>
-#include <vector>
-
+#include <kittenlearn/tensor.hpp>
 namespace kittenlearn::nn {
-
-class SGD {
+template <class T = float> class SGD {
 public:
-  SGD(std::vector<TensorPtr> parameters, double learning_rate)
-      : parameters_(std::move(parameters)), learning_rate_(learning_rate) {
-    if (!std::isfinite(learning_rate_) || learning_rate_ <= 0.0)
-      throw std::invalid_argument("SGD learning rate must be positive");
-
-    for (const auto &parameter : parameters_) {
-      if (!parameter)
-        throw std::invalid_argument("SGD parameters must not be null");
-    }
+  SGD(std::vector<Tensor<T>> parameters, T learning_rate)
+      : parameters_(std::move(parameters)), rate_(learning_rate) {
+    if (!std::isfinite(rate_) || rate_ <= 0)
+      throw std::invalid_argument("learning rate must be positive");
+    for (const auto &p : parameters_)
+      if (!p || !p.requires_grad() || !p.is_leaf())
+        throw std::invalid_argument(
+            "optimizer parameters must be gradient-requiring leaves");
   }
-
   void step() {
-    for (const auto &parameter : parameters_) {
-      parameter->data -= learning_rate_ * parameter->grad;
-      parameter->grad.setZero();
-    }
+    for (auto &p : parameters_)
+      if (p.has_grad())
+        kernels::Cpu<T>::sgd(p.mutable_buffer(), p.grad_buffer(), rate_);
   }
-
-  void zero_grad() {
-    for (const auto &parameter : parameters_)
-      parameter->grad.setZero();
+  void zero_grad() const {
+    for (const auto &p : parameters_)
+      p.zero_grad();
   }
 
 private:
-  std::vector<TensorPtr> parameters_;
-  double learning_rate_;
+  std::vector<Tensor<T>> parameters_;
+  T rate_;
 };
-
 } // namespace kittenlearn::nn

@@ -46,8 +46,8 @@ public:
     }
 
     position_ += current_batch_size;
-    batch.X = std::make_shared<Tensor>(std::move(X));
-    batch.y = std::make_shared<Tensor>(std::move(y));
+    batch.X = Tensor<>(X);
+    batch.y = Tensor<>(y);
     return true;
   }
 

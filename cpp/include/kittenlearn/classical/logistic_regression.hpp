@@ -42,11 +42,10 @@ public:
     if (!is_fitted())
       throw std::logic_error("LogisticRegression must be fitted");
     detail::validate_feature_count(X, weights_.rows() - 1);
-    auto logits = std::make_shared<Tensor>(
-        (X * weights_.topRows(X.cols())).array() + weights_(X.cols(), 0));
+    auto logits = Tensor<double>((X * weights_.topRows(X.cols())).array() +
+                                 weights_(X.cols(), 0));
     auto probabilities = sigmoid(logits);
-    Eigen::VectorXd result = probabilities->data.col(0);
-    detail::release_training_graph(probabilities);
+    Eigen::VectorXd result = probabilities.eigen().col(0);
     return result;
   }
 

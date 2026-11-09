@@ -18,10 +18,10 @@ TEST_CASE("Renamed umbrella exposes the data namespace", "[namespace][data]") {
   kittenlearn::data::Batch batch;
 
   REQUIRE(loader.next(batch));
-  REQUIRE(batch.X->data.rows() == 3);
-  REQUIRE(batch.y->data.rows() == 3);
+  REQUIRE(batch.X.eigen().rows() == 3);
+  REQUIRE(batch.y.eigen().rows() == 3);
   REQUIRE(loader.next(batch));
-  REQUIRE(batch.X->data.rows() == 1);
-  REQUIRE(batch.y->data.rows() == 1);
+  REQUIRE(batch.X.eigen().rows() == 1);
+  REQUIRE(batch.y.eigen().rows() == 1);
   REQUIRE_FALSE(loader.next(batch));
 }

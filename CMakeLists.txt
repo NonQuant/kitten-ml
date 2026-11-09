@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Eigen3 REQUIRED)
 find_package(Catch2 3 REQUIRED)
+find_package(Threads REQUIRED)
 
 # Header-only interface library for your own kittenlearn code (cpp/include/)
 add_library(kittenlearn INTERFACE)
@@ -14,7 +15,8 @@ target_include_directories(kittenlearn INTERFACE ${CMAKE_SOURCE_DIR}/cpp/include
 target_link_libraries(kittenlearn INTERFACE Eigen3::Eigen)
 
 # Phase 1 explicit scalar instantiations; the interface remains until Phase 2.
-add_library(kittenlearn_engine OBJECT cpp/src/core/storage.cpp)
+add_library(kittenlearn_engine OBJECT cpp/src/core/storage.cpp
+  cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp)
 target_include_directories(kittenlearn_engine PRIVATE ${CMAKE_SOURCE_DIR}/cpp/include)
 target_link_libraries(kittenlearn_engine PRIVATE Eigen3::Eigen)
 target_sources(kittenlearn INTERFACE $<TARGET_OBJECTS:kittenlearn_engine>)
@@ -40,9 +42,10 @@ add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
                      tests/classical/test_pca.cpp)
 target_sources(tests PRIVATE
   tests/core/test_storage.cpp
+  tests/core/test_tensor.cpp
   tests/data/test_csv.cpp
   tests/data/test_split.cpp
   tests/preprocessing/test_standard_scaler.cpp
   tests/metrics/test_metrics.cpp)
-target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain)
+target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain Threads::Threads)
 add_test(NAME UnitTests COMMAND tests)

@@ -33,47 +33,47 @@ template <typename OpFn>
 void check_gradient(OpFn op, const Eigen::MatrixXd &a_data,
                     const Eigen::MatrixXd &b_data) {
   // Analytical
-  auto a = std::make_shared<Tensor>(a_data);
-  auto b = std::make_shared<Tensor>(b_data);
+  auto a = Tensor<double>(a_data, true);
+  auto b = Tensor<double>(b_data, true);
   auto out = op(a, b);
-  out->backward();
+  out.backward();
 
   // Numerical, w.r.t. a (b held fixed)
   auto loss_wrt_a = [&](const Eigen::MatrixXd &a_perturbed) {
-    auto a2 = std::make_shared<Tensor>(a_perturbed);
-    auto b2 = std::make_shared<Tensor>(b_data);
-    return op(a2, b2)->data.sum();
+    auto a2 = Tensor<double>(a_perturbed, true);
+    auto b2 = Tensor<double>(b_data, true);
+    return op(a2, b2).eigen().sum();
   };
 
   // Numerical, w.r.t. b (a held fixed)
   auto loss_wrt_b = [&](const Eigen::MatrixXd &b_perturbed) {
-    auto a2 = std::make_shared<Tensor>(a_data);
-    auto b2 = std::make_shared<Tensor>(b_perturbed);
-    return op(a2, b2)->data.sum();
+    auto a2 = Tensor<double>(a_data, true);
+    auto b2 = Tensor<double>(b_perturbed, true);
+    return op(a2, b2).eigen().sum();
   };
 
   Eigen::MatrixXd expected_grad_a = numerical_gradient(loss_wrt_a, a_data);
   Eigen::MatrixXd expected_grad_b = numerical_gradient(loss_wrt_b, b_data);
 
-  REQUIRE(a->grad.isApprox(expected_grad_a, 1e-4));
-  REQUIRE(b->grad.isApprox(expected_grad_b, 1e-4));
+  REQUIRE(a.grad().isApprox(expected_grad_a, 1e-4));
+  REQUIRE(b.grad().isApprox(expected_grad_b, 1e-4));
 }
 
 template <typename OpFn>
 void check_unary_gradient(OpFn op, const Eigen::MatrixXd &data,
                           const Eigen::MatrixXd &weights) {
-  auto a = std::make_shared<Tensor>(data);
-  auto w = std::make_shared<Tensor>(weights);
+  auto a = Tensor<double>(data, true);
+  auto w = Tensor<double>(weights, true);
   auto loss = sum(op(a) * w);
-  loss->backward();
+  loss.backward();
 
   auto numerical_loss = [&](const Eigen::MatrixXd &perturbed) {
-    auto a2 = std::make_shared<Tensor>(perturbed);
-    return op(a2)->data.cwiseProduct(weights).sum();
+    auto a2 = Tensor<double>(perturbed, true);
+    return op(a2).eigen().cwiseProduct(weights).sum();
   };
 
   Eigen::MatrixXd expected = numerical_gradient(numerical_loss, data);
-  REQUIRE(a->grad.isApprox(expected, 1e-4));
+  REQUIRE(a.grad().isApprox(expected, 1e-4));
 }
 
 TEST_CASE("gradient check: addition", "[gradcheck]") {
@@ -131,21 +131,21 @@ TEST_CASE("gradient check: diamond dependency (reused tensor)", "[gradcheck]") {
   Eigen::MatrixXd c_data(2, 2);
   c_data << 2.0, 0.5, 1.0, 3.0;
 
-  auto a = std::make_shared<Tensor>(a_data);
-  auto b = std::make_shared<Tensor>(b_data);
-  auto c = std::make_shared<Tensor>(c_data);
+  auto a = Tensor<double>(a_data, true);
+  auto b = Tensor<double>(b_data, true);
+  auto c = Tensor<double>(c_data, true);
 
   auto d = matmul(a, b);
   auto e = matmul(a, c);
   auto f = d + e;
-  f->backward();
+  f.backward();
 
   // a's total gradient should be the SUM of its contribution through
   // both branches: d(f)/da via d, plus d(f)/da via e.
   Eigen::MatrixXd expected = Eigen::MatrixXd::Ones(2, 2) * b_data.transpose() +
                              Eigen::MatrixXd::Ones(2, 2) * c_data.transpose();
 
-  REQUIRE(a->grad.isApprox(expected, 1e-8));
+  REQUIRE(a.grad().isApprox(expected, 1e-8));
 }
 
 TEST_CASE("gradient check: sum", "[gradcheck]") {
@@ -186,11 +186,11 @@ TEST_CASE("gradient check: log", "[gradcheck]") {
 
   check_unary_gradient([](auto a) { return log(a); }, data, weights);
 
-  auto zero = std::make_shared<Tensor>(Eigen::MatrixXd::Zero(1, 1));
+  auto zero = Tensor<double>(Eigen::MatrixXd::Zero(1, 1), true);
   auto result = log(zero);
-  result->backward();
-  REQUIRE(std::isfinite(result->data(0, 0)));
-  REQUIRE(zero->grad(0, 0) == 0.0);
+  result.backward();
+  REQUIRE(std::isfinite(result.eigen()(0, 0)));
+  REQUIRE(zero.grad()(0, 0) == 0.0);
 }
 
 TEST_CASE("gradient check: exp", "[gradcheck]") {
@@ -210,4 +210,45 @@ TEST_CASE("gradient check: softmax", "[gradcheck]") {
 
   check_unary_gradient([](auto a) { return softmax(a); }, data, weights);
   check_unary_gradient([](auto a) { return softmax(a, 0); }, data, weights);
+}
+
+TEST_CASE("gradient check: every binary op broadcasts rows columns and scalars",
+          "[gradcheck][broadcast]") {
+  Eigen::MatrixXd full(2, 3), row(1, 3), col(2, 1), scalar(1, 1);
+  full << 1, 2, 3, 4, 5, 6;
+  row << 2, 3, 4;
+  col << 2, 3;
+  scalar << 2;
+  auto run = [&](auto op) {
+    for (const auto &small : std::vector<Eigen::MatrixXd>{row, col, scalar}) {
+      check_gradient(op, full, small);
+      check_gradient(op, small, full);
+    }
+    check_gradient(op, col, row);
+  };
+  run([](auto a, auto b) { return a + b; });
+  run([](auto a, auto b) { return a - b; });
+  run([](auto a, auto b) { return a * b; });
+  run([](auto a, auto b) { return a / b; });
+}
+TEST_CASE("gradient check: added unary ops reductions transpose and reshape",
+          "[gradcheck]") {
+  Eigen::MatrixXd data(2, 3), weights(2, 3);
+  data << 0.2, 0.5, 1, 1.5, 2, 3;
+  weights << 1, 2, 3, 4, 5, 6;
+  check_unary_gradient([](auto a) { return tanh(a); }, data, weights);
+  check_unary_gradient([](auto a) { return pow(a, 2.3); }, data, weights);
+  check_unary_gradient([](auto a) { return -a; }, data, weights);
+  check_unary_gradient([](auto a) { return log_softmax(a, 0); }, data, weights);
+  check_unary_gradient([](auto a) { return log_softmax(a, 1); }, data, weights);
+  check_unary_gradient([](auto a) { return transpose(a); }, data,
+                       weights.transpose());
+  check_unary_gradient([](auto a) { return mean(a); }, data,
+                       Eigen::MatrixXd::Ones(1, 1));
+  check_unary_gradient([](auto a) { return mean(a, 0); }, data,
+                       Eigen::MatrixXd::Ones(1, 3));
+  check_unary_gradient([](auto a) { return mean(a, 1); }, data,
+                       Eigen::MatrixXd::Ones(2, 1));
+  check_unary_gradient([](auto a) { return reshape(a, {3, 2}); }, data,
+                       Eigen::MatrixXd::Ones(3, 2));
 }

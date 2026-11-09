@@ -209,28 +209,28 @@ Phases are ordered so that something builds and tests pass at the end of each on
 - [x] `Device` enum (only `CPU` for now) and a `Dtype` enum or tag
 - [x] `Storage<T>`: shared, aligned buffer plus device
 - [x] `Shape`/strides (N-D shape stored; ops validate ≤2-D for now)
-- [ ] `TensorImpl<T>` + `Tensor<T>` handle (`shared_ptr<TensorImpl>`); make `data`/`grad` private
-- [ ] Row-major alias: `template<class T> using MatRM = Eigen::Matrix<T, Dynamic, Dynamic, RowMajor>`, and `eigen()` accessors return `Eigen::Map<MatRM<T>>`
-- [ ] Template on scalar type, with explicit instantiation for `float` and `double` in `src/`
+- [x] `TensorImpl<T>` + `Tensor<T>` handle (`shared_ptr<TensorImpl>`); make `data`/`grad` private
+- [x] Row-major alias: `template<class T> using MatRM = Eigen::Matrix<T, Dynamic, Dynamic, RowMajor>`, and `eigen()` accessors return `Eigen::Map<MatRM<T>>`
+- [x] Template on scalar type, with explicit instantiation for `float` and `double` in `src/`
 
 **Autograd fixes**
-- [ ] **Fix the reference-cycle leak:** a backward node must not hold a `shared_ptr` to its own output. Pass the output in (`std::function<void(TensorImpl&)>`) or capture a `weak_ptr`
-- [ ] Delete `release_training_graph()` once the leak is fixed, and add a test that a training loop's memory use doesn't grow (count live `TensorImpl`s)
-- [ ] `requires_grad` flag; allocate `grad` lazily and only for tensors that require it
-- [ ] Don't record a graph when no input requires grad
-- [ ] Thread-local `NoGradGuard` (exposed later as `kl.no_grad()`)
-- [ ] `zero_grad`, `detach()`, `item()`
-- [ ] General broadcasting helper (row/column vectors and scalars) used by `+ - * /`, with gradient reduction back to the input shape
+- [x] **Fix the reference-cycle leak:** a backward node must not hold a `shared_ptr` to its own output. Pass the output in (`std::function<void(TensorImpl&)>`) or capture a `weak_ptr`
+- [x] Delete `release_training_graph()` once the leak is fixed, and add a test that a training loop's memory use doesn't grow (count live `TensorImpl`s)
+- [x] `requires_grad` flag; allocate `grad` lazily and only for tensors that require it
+- [x] Don't record a graph when no input requires grad
+- [x] Thread-local `NoGradGuard` (exposed later as `kl.no_grad()`)
+- [x] `zero_grad`, `detach()`, `item()`
+- [x] General broadcasting helper (row/column vectors and scalars) used by `+ - * /`, with gradient reduction back to the input shape
 
 **Ops and kernels**
-- [ ] Kernel layer: `kernels/cpu/` implementations using `Eigen::Map`; ops call kernels, never Eigen directly
-- [ ] Port existing ops: `+ - * /`, `matmul`, `transpose`, `sum` (all / axis), `mean`, `relu`, `sigmoid`, `log`, `exp`, `softmax`
-- [ ] Add `log_softmax`, `tanh`, `pow`, `neg`, `reshape`
-- [ ] Fused losses as ops: `mse_loss`, `cross_entropy` (from class indices or probabilities), `bce_with_logits` (replaces the hand-written backward pass in `gradient_descent.hpp`)
+- [x] Kernel layer: `kernels/cpu/` implementations using `Eigen::Map`; ops call kernels, never Eigen directly
+- [x] Port existing ops: `+ - * /`, `matmul`, `transpose`, `sum` (all / axis), `mean`, `relu`, `sigmoid`, `log`, `exp`, `softmax`
+- [x] Add `log_softmax`, `tanh`, `pow`, `neg`, `reshape`
+- [x] Fused losses as ops: `mse_loss`, `cross_entropy` (from class indices or probabilities), `bce_with_logits` (replaces the hand-written backward pass in `gradient_descent.hpp`)
 - [ ] Optimizer update kernels: `sgd_step` (+ momentum, weight decay), `adam_step`
-- [ ] Seeded RNG utility (`core/random`); replace `Eigen::Random` in initialisation
-- [ ] Port gradient-check tests (run in **double**); add float32 smoke tests with loose tolerances
-- [ ] Port the diamond-dependency and broadcasting gradient tests
+- [x] Seeded RNG utility (`core/random`); replace `Eigen::Random` in initialisation
+- [x] Port gradient-check tests (run in **double**); add float32 smoke tests with loose tolerances
+- [x] Port the diamond-dependency and broadcasting gradient tests
 
 **Classical algorithms (C++ side)**
 - [ ] Change every algorithm's inputs to `Eigen::Ref<const MatRM<T>>` (works with zero-copy maps)

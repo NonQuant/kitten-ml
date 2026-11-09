@@ -8,8 +8,8 @@
 namespace kittenlearn::data {
 
 struct Batch {
-  TensorPtr X;
-  TensorPtr y;
+  Tensor<> X;
+  Tensor<> y;
 };
 
 // X is (n_samples, n_features); y is (n_samples, n_targets).

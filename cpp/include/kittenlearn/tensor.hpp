@@ -1,145 +1,176 @@
 #pragma once
-
-#include <Eigen/Dense>
+#include <atomic>
 #include <functional>
-#include <memory>
-#include <stdexcept>
+#include <kittenlearn/autograd/grad_mode.hpp>
+#include <kittenlearn/kernels/cpu.hpp>
+#include <optional>
 #include <unordered_set>
-#include <vector>
 
 namespace kittenlearn {
-
-// A Tensor wraps an Eigen matrix and keeps track of how it was
-// produced, so that calling backward() can propagate gradients
-// back through the graph it participated in.
-class Tensor : public std::enable_shared_from_this<Tensor> {
+template <class T> class Tensor;
+template <class T> class TensorImpl {
 public:
-  Eigen::MatrixXd data;
-  Eigen::MatrixXd grad;
+  inline static std::atomic<std::size_t> live_count{0};
+  ~TensorImpl() { --live_count; }
+  TensorImpl(const TensorImpl &) = delete;
+  TensorImpl &operator=(const TensorImpl &) = delete;
 
-  // tensors that produced this tensor
-  std::vector<std::shared_ptr<Tensor>> parents;
+private:
+  friend class Tensor<T>;
+  struct Node {
+    std::vector<std::shared_ptr<TensorImpl>> parents;
+    std::function<void(const kernels::Array<T> &)> backward;
+  };
+  TensorImpl(kernels::Array<T> data, bool requires_grad)
+      : data_(std::move(data)), requires_grad_(requires_grad) {
+    ++live_count;
+  }
+  kernels::Array<T> data_;
+  std::optional<kernels::Array<T>> grad_;
+  bool requires_grad_;
+  std::unique_ptr<Node> node_;
+};
 
-  // function for gradient math of specific operation that created this tensor
-  std::function<void()> backward_fn;
-
-  explicit Tensor(Eigen::MatrixXd data_)
-      : data(std::move(data_)),
-        grad(Eigen::MatrixXd::Zero(data.rows(), data.cols())) {}
-
-  void backward() {
-    grad = Eigen::MatrixXd::Ones(data.rows(), data.cols());
-
-    std::vector<Tensor *> topo_order;
-    std::unordered_set<Tensor *> visited;
-
-    build_topo(this, visited, topo_order); // post-order DFS
-
-    for (auto it = topo_order.rbegin(); it != topo_order.rend(); ++it) {
-      if ((*it)->backward_fn)
-        (*it)->backward_fn();
+template <class T = float> class Tensor {
+public:
+  using Scalar = T;
+  using Array = kernels::Array<T>;
+  Tensor() = default;
+  explicit Tensor(Shape shape, bool requires_grad = false, T value = T(0))
+      : Tensor(kernels::Cpu<T>::filled(std::move(shape), value),
+               requires_grad) {}
+  explicit Tensor(Array data, bool requires_grad = false)
+      : impl_(new TensorImpl<T>(std::move(data), requires_grad)) {}
+  template <class Derived>
+  explicit Tensor(const Eigen::DenseBase<Derived> &data,
+                  bool requires_grad = false)
+      : Tensor(Shape{static_cast<std::size_t>(data.rows()),
+                     static_cast<std::size_t>(data.cols())},
+               requires_grad) {
+    eigen() = data.derived().matrix().template cast<T>();
+  }
+  explicit operator bool() const noexcept { return static_cast<bool>(impl_); }
+  const Shape &shape() const { return buffer().shape; }
+  Dtype dtype() const { return dtype_of<T>(); }
+  Device device() const { return buffer().storage.device(); }
+  bool requires_grad() const {
+    require_defined();
+    return impl_->requires_grad_;
+  }
+  bool is_leaf() const {
+    require_defined();
+    return !impl_->node_;
+  }
+  bool has_grad() const {
+    require_defined();
+    return impl_->grad_.has_value();
+  }
+  auto eigen() {
+    require_defined();
+    return kernels::map(impl_->data_);
+  }
+  auto eigen() const { return kernels::map(buffer()); }
+  auto grad() const { return kernels::map(grad_buffer()); }
+  auto grad_eigen() {
+    require_defined();
+    if (!requires_grad())
+      throw std::logic_error("tensor does not require gradients");
+    if (!has_grad())
+      impl_->grad_ = kernels::Cpu<T>::filled(shape(), T(0));
+    return kernels::map(*impl_->grad_);
+  }
+  Array &mutable_buffer() {
+    require_defined();
+    return impl_->data_;
+  }
+  const Array &buffer() const {
+    require_defined();
+    return impl_->data_;
+  }
+  const Array &grad_buffer() const {
+    require_defined();
+    if (!has_grad())
+      throw std::logic_error("gradient is not allocated");
+    return *impl_->grad_;
+  }
+  void accumulate(const Array &g) const {
+    if (!requires_grad())
+      return;
+    if (g.shape != shape())
+      throw std::invalid_argument("gradient shape mismatch");
+    if (!has_grad())
+      impl_->grad_ = kernels::Cpu<T>::copy(g);
+    else
+      kernels::Cpu<T>::accumulate(*impl_->grad_, g);
+  }
+  void zero_grad(bool set_to_none = true) const {
+    require_defined();
+    if (set_to_none)
+      impl_->grad_.reset();
+    else if (has_grad())
+      impl_->grad_ = kernels::Cpu<T>::filled(shape(), T(0));
+  }
+  Tensor detach() const { return Tensor(buffer(), false); }
+  T item() const { return kernels::Cpu<T>::item(buffer()); }
+  bool all_finite() const { return kernels::Cpu<T>::finite(buffer()); }
+  static Tensor operation(Array data, const std::vector<Tensor> &inputs,
+                          std::function<void(const Array &)> backward) {
+    bool track = false;
+    for (const auto &input : inputs)
+      track = track || input.requires_grad();
+    Tensor out(std::move(data), grad_enabled && track);
+    if (out.requires_grad()) {
+      out.impl_->node_ = std::make_unique<typename TensorImpl<T>::Node>();
+      for (const auto &input : inputs)
+        if (input.requires_grad())
+          out.impl_->node_->parents.push_back(input.impl_);
+      out.impl_->node_->backward = std::move(backward);
     }
+    return out;
+  }
+  void backward() const {
+    backward(Tensor(kernels::Cpu<T>::filled(shape(), T(1))));
+  }
+  void backward(const Tensor &seed) const {
+    if (!requires_grad())
+      throw std::logic_error("tensor does not require gradients");
+    if (seed.shape() != shape())
+      throw std::invalid_argument("backward seed shape mismatch");
+    std::vector<std::shared_ptr<TensorImpl<T>>> order;
+    std::unordered_set<TensorImpl<T> *> seen;
+    std::vector<std::pair<std::shared_ptr<TensorImpl<T>>, bool>> stack{
+        {impl_, false}};
+    while (!stack.empty()) {
+      auto [node, expanded] = stack.back();
+      stack.pop_back();
+      if (expanded) {
+        order.push_back(node);
+        continue;
+      }
+      if (!seen.insert(node.get()).second)
+        continue;
+      stack.emplace_back(node, true);
+      if (node->node_)
+        for (const auto &parent : node->node_->parents)
+          stack.emplace_back(parent, false);
+    }
+    // Each traversal starts fresh internally; leaves accumulate between calls.
+    for (const auto &node : order)
+      if (node->node_)
+        node->grad_.reset();
+    accumulate(seed.buffer());
+    for (auto it = order.rbegin(); it != order.rend(); ++it)
+      if ((*it)->node_ && (*it)->grad_)
+        (*it)->node_->backward(*(*it)->grad_);
   }
 
 private:
-  static void build_topo(Tensor *node, std::unordered_set<Tensor *> &visited,
-                         std::vector<Tensor *> &topo_order) {
-    if (visited.count(node))
-      return;
-    visited.insert(node);
-
-    for (auto &parent : node->parents) {
-      build_topo(parent.get(), visited, topo_order);
-    }
-
-    topo_order.push_back(node);
+  void require_defined() const {
+    if (!impl_)
+      throw std::logic_error("undefined tensor");
   }
+  std::shared_ptr<TensorImpl<T>> impl_;
 };
-
-using TensorPtr = std::shared_ptr<Tensor>;
-
-inline TensorPtr operator+(const TensorPtr &a, const TensorPtr &b) {
-  bool broadcast_a = a->data.rows() == 1 && a->data.cols() == b->data.cols() &&
-                     b->data.rows() > 1;
-  bool broadcast_b = b->data.rows() == 1 && b->data.cols() == a->data.cols() &&
-                     a->data.rows() > 1;
-  Eigen::MatrixXd data;
-
-  if (a->data.rows() == b->data.rows() && a->data.cols() == b->data.cols())
-    data = a->data + b->data;
-  else if (broadcast_a)
-    data = b->data.rowwise() + a->data.row(0);
-  else if (broadcast_b)
-    data = a->data.rowwise() + b->data.row(0);
-  else
-    throw std::invalid_argument("incompatible shapes for addition");
-
-  auto out = std::make_shared<Tensor>(data);
-  out->parents = {a, b};
-
-  out->backward_fn = [a, b, out, broadcast_a, broadcast_b]() {
-    if (broadcast_a)
-      a->grad += out->grad.colwise().sum();
-    else
-      a->grad += out->grad;
-
-    if (broadcast_b)
-      b->grad += out->grad.colwise().sum();
-    else
-      b->grad += out->grad;
-  };
-
-  return out;
-}
-
-inline TensorPtr operator*(const TensorPtr &a, const TensorPtr &b) {
-  auto out = std::make_shared<Tensor>(
-      a->data.cwiseProduct(b->data)); // elementwise multiplication
-  out->parents = {a, b};
-
-  out->backward_fn = [a, b, out]() {
-    a->grad += out->grad.cwiseProduct(b->data);
-    b->grad += out->grad.cwiseProduct(a->data);
-  };
-
-  return out;
-}
-
-inline TensorPtr operator-(const TensorPtr &a, const TensorPtr &b) {
-  auto out = std::make_shared<Tensor>(a->data - b->data);
-  out->parents = {a, b};
-
-  out->backward_fn = [a, b, out]() {
-    a->grad += out->grad;
-    b->grad += -out->grad;
-  };
-
-  return out;
-}
-
-inline TensorPtr operator/(const TensorPtr &a, const TensorPtr &b) {
-  auto out = std::make_shared<Tensor>(a->data.cwiseQuotient(b->data));
-  out->parents = {a, b};
-
-  out->backward_fn = [a, b, out]() {
-    a->grad += out->grad.cwiseQuotient(b->data); // out / b
-    b->grad += -(out->grad.cwiseProduct(a->data.cwiseQuotient(
-        b->data.cwiseProduct(b->data)))); // -out * a / b^2
-  };
-
-  return out;
-}
-
-inline TensorPtr matmul(const TensorPtr &a, const TensorPtr &b) {
-  auto out = std::make_shared<Tensor>(a->data * b->data);
-  out->parents = {a, b};
-
-  out->backward_fn = [a, b, out]() {
-    a->grad += out->grad * b->data.transpose();
-    b->grad += a->data.transpose() * out->grad;
-  };
-
-  return out;
-}
-
+extern template class Tensor<float>;
+extern template class Tensor<double>;
 } // namespace kittenlearn
