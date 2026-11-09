@@ -62,6 +62,11 @@ public:
   static LossResult<T> loss(const Array<T> &a, const Array<T> &b, Loss kind);
   static Array<T> class_targets(const Labels &labels, std::size_t classes);
   static void sgd(Array<T> &parameter, const Array<T> &grad, T learning_rate);
+  static void sgd_step(Array<T> &parameter, const Array<T> &gradient,
+                       Array<T> &velocity, T rate, T momentum, T decay);
+  static void adam_step(Array<T> &parameter, const Array<T> &gradient,
+                        Array<T> &first, Array<T> &second, std::uint64_t step,
+                        T rate, T beta1, T beta2, T epsilon, T decay);
   static T item(const Array<T> &a);
   static bool finite(const Array<T> &a);
   static Array<T> random_normal(Shape shape, T stddev, Random &rng);

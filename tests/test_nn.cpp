@@ -116,3 +116,86 @@ TEST_CASE("SGD can clear gradients without taking a step", "[nn][optimizer]") {
   REQUIRE(parameter.eigen().isApprox(Eigen::MatrixXd::Constant(2, 2, 1.0)));
   REQUIRE_FALSE(parameter.has_grad());
 }
+
+TEST_CASE(
+    "SGD applies momentum and coupled weight decay without clearing gradients",
+    "[optimizer]") {
+  Tensor<double> p(Shape{1, 1}, true, 2);
+  nn::SGD<double> optim({p}, 0.1, 0.5, 0.2);
+  optim.step();
+  REQUIRE(p.item() == 2); // No gradient means no weight decay or state update.
+  p.grad_eigen().setConstant(3);
+  optim.step();
+  REQUIRE(p.item() == Catch::Approx(1.66));
+  REQUIRE(p.grad()(0, 0) == 3);
+  optim.step();
+  REQUIRE(p.item() == Catch::Approx(1.1568));
+}
+TEST_CASE("Adam matches hand computed bias corrected updates and skips absent "
+          "gradients",
+          "[optimizer]") {
+  Tensor<double> p(Shape{1, 1}, true, 2), q(Shape{1, 1}, true, 3);
+  nn::Adam<double> optim({p, q}, 0.1, 0.5, 0.5, 1e-8);
+  p.grad_eigen().setConstant(2);
+  optim.step();
+  REQUIRE(p.item() == Catch::Approx(1.9));
+  REQUIRE(q.item() == 3);
+  q.grad_eigen().setConstant(4);
+  p.zero_grad();
+  optim.step();
+  REQUIRE(p.item() == Catch::Approx(1.9));
+  REQUIRE(q.item() == Catch::Approx(2.9));
+  p.grad_eigen().setConstant(4);
+  q.zero_grad();
+  optim.step();
+  const double m = 2.5 / 0.75, v = 9.0 / 0.75;
+  REQUIRE(p.item() == Catch::Approx(1.9 - 0.1 * m / (std::sqrt(v) + 1e-8)));
+}
+TEST_CASE("Optimizer hyperparameters and duplicate handles are rejected",
+          "[optimizer]") {
+  Tensor<double> p(Shape{1, 1}, true), frozen(Shape{1, 1});
+  REQUIRE_THROWS_AS((nn::SGD<double>({p, p}, 0.1)), std::invalid_argument);
+  REQUIRE_THROWS_AS((nn::SGD<double>({frozen}, 0.1)), std::invalid_argument);
+  REQUIRE_THROWS_AS((nn::SGD<double>({p}, 0.1, 1)), std::invalid_argument);
+  REQUIRE_THROWS_AS((nn::SGD<double>({p}, 0.1, 0, -1)), std::invalid_argument);
+  REQUIRE_THROWS_AS((nn::Adam<double>({p}, 0.1, 0.9, 1)),
+                    std::invalid_argument);
+  REQUIRE_THROWS_AS((nn::Adam<double>({p}, 0.1, 0.9, 0.99, 0)),
+                    std::invalid_argument);
+}
+TEST_CASE("Adam reduces a float32 training loss", "[optimizer][float32]") {
+  Tensor<> p(Shape{2, 2}, true, 3), target(Shape{2, 2}, false, 1);
+  nn::Adam<> optim({p}, 0.1f);
+  for (int i = 0; i < 150; ++i) {
+    optim.zero_grad();
+    mse_loss(p, target).backward();
+    optim.step();
+  }
+  REQUIRE(mse_loss(p, target).item() < 1e-4f);
+}
+TEST_CASE("Losses validate encoded labels shapes and target domains",
+          "[loss]") {
+  Tensor<double> logits(Shape{2, 3}), target(Shape{2, 3}, false, 0.5);
+  Labels labels(2);
+  labels << 0, 3;
+  REQUIRE_THROWS_AS(cross_entropy(logits, labels), std::invalid_argument);
+  labels << -1, 1;
+  REQUIRE_THROWS_AS(cross_entropy(logits, labels), std::invalid_argument);
+  REQUIRE_THROWS_AS(mse_loss(logits, Tensor<double>(Shape{2, 1})),
+                    std::invalid_argument);
+  target.eigen()(0, 0) = -1;
+  REQUIRE_THROWS_AS(bce_with_logits(logits, target), std::invalid_argument);
+  REQUIRE_THROWS_AS(cross_entropy(logits, target), std::invalid_argument);
+  Tensor<double> extreme(Shape{1, 2});
+  extreme.eigen() << 1000, -1000;
+  Tensor<double> truth(Shape{1, 2});
+  truth.eigen() << 1, 0;
+  REQUIRE(bce_with_logits(extreme, truth).item() == 0);
+}
+TEST_CASE("Seeded layers repeat initialization", "[random]") {
+  nn::Linear<> a(3, 4, 42), b(3, 4, 42), c(3, 4, 43);
+  REQUIRE(a.W.eigen() == b.W.eigen());
+  REQUIRE_FALSE(a.W.eigen() == c.W.eigen());
+  REQUIRE(a.b.eigen().isZero());
+  REQUIRE_THROWS_AS((nn::Linear<>(0, 2)), std::invalid_argument);
+}

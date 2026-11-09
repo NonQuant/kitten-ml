@@ -252,3 +252,13 @@ TEST_CASE("gradient check: added unary ops reductions transpose and reshape",
   check_unary_gradient([](auto a) { return reshape(a, {3, 2}); }, data,
                        Eigen::MatrixXd::Ones(3, 2));
 }
+
+TEST_CASE("gradient check: fused losses differentiate predictions and targets",
+          "[gradcheck][loss]") {
+  Eigen::MatrixXd a(2, 3), b(2, 3);
+  a << -2, -0.5, 0.2, 1.5, 2, 3;
+  b << 0.2, 0.5, 0.3, 0.4, 0.4, 0.2;
+  check_gradient([](auto x, auto y) { return mse_loss(x, y); }, a, b);
+  check_gradient([](auto x, auto y) { return cross_entropy(x, y); }, a, b);
+  check_gradient([](auto x, auto y) { return bce_with_logits(x, y); }, a, b);
+}

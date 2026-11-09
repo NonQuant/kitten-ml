@@ -50,6 +50,9 @@ public:
     eigen() = data.derived().matrix().template cast<T>();
   }
   explicit operator bool() const noexcept { return static_cast<bool>(impl_); }
+  bool same_as(const Tensor &other) const noexcept {
+    return impl_ == other.impl_;
+  }
   const Shape &shape() const { return buffer().shape; }
   Dtype dtype() const { return dtype_of<T>(); }
   Device device() const { return buffer().storage.device(); }

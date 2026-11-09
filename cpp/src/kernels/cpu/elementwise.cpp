@@ -328,6 +328,36 @@ void Cpu<T>::sgd(Array<T> &parameter, const Array<T> &grad, T rate) {
     throw std::invalid_argument("optimizer gradient shape mismatch");
   map(parameter) -= rate * map(grad);
 }
+template <class T>
+void Cpu<T>::sgd_step(Array<T> &parameter, const Array<T> &gradient,
+                      Array<T> &velocity, T rate, T momentum, T decay) {
+  if (parameter.shape != gradient.shape || parameter.shape != velocity.shape)
+    throw std::invalid_argument("optimizer state shape mismatch");
+  auto p = map(parameter);
+  auto g = map(gradient);
+  auto v = map(velocity);
+  v = momentum * v + g + decay * p;
+  p -= rate * v;
+}
+template <class T>
+void Cpu<T>::adam_step(Array<T> &parameter, const Array<T> &gradient,
+                       Array<T> &first, Array<T> &second, std::uint64_t step,
+                       T rate, T beta1, T beta2, T epsilon, T decay) {
+  if (parameter.shape != gradient.shape || parameter.shape != first.shape ||
+      parameter.shape != second.shape || step == 0)
+    throw std::invalid_argument("invalid Adam state");
+  auto p = map(parameter);
+  auto g = map(gradient);
+  auto m = map(first);
+  auto v = map(second);
+  MatRM<T> adjusted = g + decay * p;
+  m = beta1 * m + (T(1) - beta1) * adjusted;
+  v = beta2 * v + (T(1) - beta2) * adjusted.array().square().matrix();
+  const T correction1 = T(1) - std::pow(beta1, static_cast<T>(step)),
+          correction2 = T(1) - std::pow(beta2, static_cast<T>(step));
+  p.array() -= rate * (m.array() / correction1) /
+               ((v.array() / correction2).sqrt() + epsilon);
+}
 template class Cpu<float>;
 template class Cpu<double>;
 } // namespace kittenlearn::kernels

@@ -227,7 +227,7 @@ Phases are ordered so that something builds and tests pass at the end of each on
 - [x] Port existing ops: `+ - * /`, `matmul`, `transpose`, `sum` (all / axis), `mean`, `relu`, `sigmoid`, `log`, `exp`, `softmax`
 - [x] Add `log_softmax`, `tanh`, `pow`, `neg`, `reshape`
 - [x] Fused losses as ops: `mse_loss`, `cross_entropy` (from class indices or probabilities), `bce_with_logits` (replaces the hand-written backward pass in `gradient_descent.hpp`)
-- [ ] Optimizer update kernels: `sgd_step` (+ momentum, weight decay), `adam_step`
+- [x] Optimizer update kernels: `sgd_step` (+ momentum, weight decay), `adam_step`
 - [x] Seeded RNG utility (`core/random`); replace `Eigen::Random` in initialisation
 - [x] Port gradient-check tests (run in **double**); add float32 smoke tests with loose tolerances
 - [x] Port the diamond-dependency and broadcasting gradient tests
