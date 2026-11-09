@@ -1,8 +1,8 @@
 #include <Eigen/Dense>
 #include <catch2/catch_test_macros.hpp>
-#include <kittenml/ops.hpp>
+#include <kittenlearn/ops.hpp>
 
-using namespace kittenml;
+using namespace kittenlearn;
 
 // Numerically estimates d(f(x).sum())/dx via central differences,
 // perturbing one element of x at a time.

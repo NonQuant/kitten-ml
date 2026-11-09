@@ -1,5 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
-#include <kittenml/data.hpp>
+#include <kittenlearn/data.hpp>
 
 #include <algorithm>
 #include <utility>
@@ -7,7 +7,7 @@
 
 namespace {
 
-kittenml::Dataset make_dataset(Eigen::Index size) {
+kittenlearn::data::Dataset make_dataset(Eigen::Index size) {
   Eigen::MatrixXd X(size, 2);
   Eigen::MatrixXd y(size, 1);
   for (Eigen::Index sample = 0; sample < size; ++sample) {
@@ -18,9 +18,9 @@ kittenml::Dataset make_dataset(Eigen::Index size) {
   return {std::move(X), std::move(y)};
 }
 
-std::vector<int> read_epoch(kittenml::DataLoader &loader) {
+std::vector<int> read_epoch(kittenlearn::data::DataLoader &loader) {
   std::vector<int> order;
-  kittenml::Batch batch;
+  kittenlearn::data::Batch batch;
   while (loader.next(batch)) {
     for (Eigen::Index row = 0; row < batch.y->data.rows(); ++row)
       order.push_back(static_cast<int>(batch.y->data(row, 0)));
@@ -32,8 +32,8 @@ std::vector<int> read_epoch(kittenml::DataLoader &loader) {
 
 TEST_CASE("DataLoader creates Tensor batches and keeps samples aligned",
           "[data][loader]") {
-  kittenml::DataLoader loader(make_dataset(5), 2, false);
-  kittenml::Batch batch;
+  kittenlearn::data::DataLoader loader(make_dataset(5), 2, false);
+  kittenlearn::data::Batch batch;
 
   REQUIRE(loader.next(batch));
   REQUIRE(batch.X);
@@ -58,7 +58,7 @@ TEST_CASE("DataLoader creates Tensor batches and keeps samples aligned",
 }
 
 TEST_CASE("DataLoader reset starts a new epoch", "[data][loader]") {
-  kittenml::DataLoader loader(make_dataset(5), 3, false);
+  kittenlearn::data::DataLoader loader(make_dataset(5), 3, false);
 
   REQUIRE(read_epoch(loader) == std::vector<int>{0, 1, 2, 3, 4});
   REQUIRE(read_epoch(loader).empty());
@@ -70,8 +70,8 @@ TEST_CASE("DataLoader reset starts a new epoch", "[data][loader]") {
 
 TEST_CASE("DataLoader shuffling is seeded and reproducible",
           "[data][loader]") {
-  kittenml::DataLoader first(make_dataset(10), 4, true, 42);
-  kittenml::DataLoader second(make_dataset(10), 4, true, 42);
+  kittenlearn::data::DataLoader first(make_dataset(10), 4, true, 42);
+  kittenlearn::data::DataLoader second(make_dataset(10), 4, true, 42);
   const std::vector<int> sequential{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 
   const std::vector<int> first_epoch = read_epoch(first);
@@ -91,8 +91,8 @@ TEST_CASE("DataLoader shuffling is seeded and reproducible",
 }
 
 TEST_CASE("DataLoader validates batch size", "[data][loader]") {
-  REQUIRE_THROWS_AS(kittenml::DataLoader(make_dataset(4), 0, false),
+  REQUIRE_THROWS_AS(kittenlearn::data::DataLoader(make_dataset(4), 0, false),
                     std::invalid_argument);
-  REQUIRE_THROWS_AS(kittenml::DataLoader(make_dataset(4), -1, false),
+  REQUIRE_THROWS_AS(kittenlearn::data::DataLoader(make_dataset(4), -1, false),
                     std::invalid_argument);
 }

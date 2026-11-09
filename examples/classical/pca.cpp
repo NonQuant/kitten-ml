@@ -1,4 +1,4 @@
-#include <kittenml/classical/pca.hpp>
+#include <kittenlearn/classical/pca.hpp>
 
 #include <Eigen/Dense>
 #include <iostream>
@@ -8,7 +8,7 @@ int main() {
   X << -2.0, -2.0, -1.0, -1.0, 0.0, 0.0,
         1.0,  1.0,  2.0,  2.0;
 
-  kittenml::classical::PCA model(1);
+  kittenlearn::classical::PCA model(1);
   const Eigen::MatrixXd projected = model.fit_transform(X);
   std::cout << "principal direction: " << model.components() << '\n';
   std::cout << "explained variance: "

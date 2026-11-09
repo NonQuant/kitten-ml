@@ -1,6 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <kittenml/classical/pca.hpp>
+#include <kittenlearn/classical/pca.hpp>
 
 #include <cmath>
 
@@ -10,7 +10,7 @@ TEST_CASE("PCA projects onto the highest-variance direction",
   X << -2.0, -2.0, -1.0, -1.0, 0.0, 0.0,
         1.0,  1.0,  2.0,  2.0;
 
-  kittenml::classical::PCA model(1);
+  kittenlearn::classical::PCA model(1);
   const Eigen::MatrixXd projected = model.fit_transform(X);
 
   REQUIRE(model.mean().isZero(1e-12));
@@ -25,8 +25,8 @@ TEST_CASE("PCA projects onto the highest-variance direction",
 }
 
 TEST_CASE("PCA rejects invalid component counts", "[classical][pca]") {
-  REQUIRE_THROWS_AS(kittenml::classical::PCA(0), std::invalid_argument);
-  kittenml::classical::PCA model(3);
+  REQUIRE_THROWS_AS(kittenlearn::classical::PCA(0), std::invalid_argument);
+  kittenlearn::classical::PCA model(3);
   REQUIRE_THROWS_AS(model.fit(Eigen::MatrixXd::Ones(4, 2)),
                     std::invalid_argument);
 }

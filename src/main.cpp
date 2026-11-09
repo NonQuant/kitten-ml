@@ -2,16 +2,16 @@
 #include <iostream>
 #include <limits>
 
-#include <kittenml/data.hpp>
-#include <kittenml/nn.hpp>
-#include <kittenml/ops.hpp>
+#include <kittenlearn/data.hpp>
+#include <kittenlearn/nn.hpp>
+#include <kittenlearn/ops.hpp>
 
-using namespace kittenml;
+using namespace kittenlearn;
 
 int main() {
   constexpr int steps = 200;
 
-  DataLoader loader(make_xor(), 4, true, 42);
+  data::DataLoader loader(make_xor(), 4, true, 42);
   nn::Linear hidden_layer(2, 4);
   nn::Linear output_layer(4, 1);
   nn::MSELoss loss_function;
@@ -24,7 +24,7 @@ int main() {
 
   for (int step = 1; step <= steps; ++step) {
     loader.reset();
-    Batch batch;
+    data::Batch batch;
     if (!loader.next(batch)) {
       std::cerr << "Failed to load the XOR batch\n";
       return 1;

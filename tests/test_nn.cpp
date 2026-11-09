@@ -1,9 +1,9 @@
 #include <Eigen/Dense>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <kittenml/nn.hpp>
+#include <kittenlearn/nn.hpp>
 
-using namespace kittenml;
+using namespace kittenlearn;
 
 TEST_CASE("Linear forward and backward", "[nn]") {
   nn::Linear layer(3, 2);

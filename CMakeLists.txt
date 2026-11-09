@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(kittenml LANGUAGES CXX)
+project(kittenlearn LANGUAGES CXX)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -8,24 +8,25 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Eigen3 REQUIRED)
 find_package(Catch2 3 REQUIRED)
 
-# Header-only interface library for your own kittenml code (include/)
-add_library(kittenml INTERFACE)
-target_include_directories(kittenml INTERFACE ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(kittenml INTERFACE Eigen3::Eigen)
+# Header-only interface library for your own kittenlearn code (cpp/include/)
+add_library(kittenlearn INTERFACE)
+target_include_directories(kittenlearn INTERFACE ${CMAKE_SOURCE_DIR}/cpp/include)
+target_link_libraries(kittenlearn INTERFACE Eigen3::Eigen)
 
 # Neural-network demo
 add_executable(demo src/main.cpp)
-target_link_libraries(demo PRIVATE kittenml)
+target_link_libraries(demo PRIVATE kittenlearn)
 
 # Classical ML examples
 foreach(example IN ITEMS knn kmeans pca decision_tree linear_regression logistic_regression)
   add_executable(${example}_demo examples/classical/${example}.cpp)
-  target_link_libraries(${example}_demo PRIVATE kittenml)
+  target_link_libraries(${example}_demo PRIVATE kittenlearn)
 endforeach()
 
 # Tests — proves Catch2 is wired up correctly
 enable_testing()
 add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
+                     tests/test_namespace.cpp
                      tests/test_gradients.cpp tests/test_nn.cpp
                      tests/classical/test_knn.cpp
                      tests/classical/test_estimators.cpp
@@ -36,5 +37,5 @@ target_sources(tests PRIVATE
   tests/data/test_split.cpp
   tests/preprocessing/test_standard_scaler.cpp
   tests/metrics/test_metrics.cpp)
-target_link_libraries(tests PRIVATE kittenml Catch2::Catch2WithMain)
+target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain)
 add_test(NAME UnitTests COMMAND tests)

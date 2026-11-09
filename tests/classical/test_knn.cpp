@@ -1,5 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
-#include <kittenml/classical/knn.hpp>
+#include <kittenlearn/classical/knn.hpp>
 
 TEST_CASE("k-NN predicts by majority vote", "[classical][knn]") {
   Eigen::MatrixXd X(6, 2);
@@ -10,7 +10,7 @@ TEST_CASE("k-NN predicts by majority vote", "[classical][knn]") {
   Eigen::MatrixXd queries(2, 2);
   queries << 0.25, 0.25, 5.25, 5.25;
 
-  kittenml::classical::KNNClassifier model(3);
+  kittenlearn::classical::KNNClassifier model(3);
   Eigen::VectorXi expected(2);
   expected << 0, 1;
   REQUIRE(model.fit(X, y).predict(queries) == expected);
@@ -25,14 +25,14 @@ TEST_CASE("k-NN resolves vote ties using the smallest label",
   Eigen::MatrixXd query(1, 1);
   query << 0.0;
 
-  REQUIRE(kittenml::classical::KNNClassifier(2)
+  REQUIRE(kittenlearn::classical::KNNClassifier(2)
               .fit(X, y)
               .predict(query)(0) == 3);
 }
 
 TEST_CASE("k-NN validates fitting and feature dimensions",
           "[classical][knn]") {
-  kittenml::classical::KNNClassifier model(1);
+  kittenlearn::classical::KNNClassifier model(1);
   REQUIRE_THROWS_AS(model.predict(Eigen::MatrixXd::Ones(1, 1)),
                     std::logic_error);
 

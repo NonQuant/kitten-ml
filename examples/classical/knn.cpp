@@ -1,5 +1,5 @@
-#include <kittenml/classical/knn.hpp>
-#include <kittenml/metrics/classification.hpp>
+#include <kittenlearn/classical/knn.hpp>
+#include <kittenlearn/metrics/classification.hpp>
 
 #include <Eigen/Dense>
 #include <iostream>
@@ -16,9 +16,9 @@ int main() {
   Eigen::VectorXi expected(2);
   expected << 0, 1;
 
-  kittenml::classical::KNNClassifier model(3);
+  kittenlearn::classical::KNNClassifier model(3);
   const Eigen::VectorXi predicted = model.fit(X_train, y_train).predict(X_test);
   std::cout << "predictions: " << predicted.transpose() << '\n';
   std::cout << "accuracy: "
-            << kittenml::metrics::accuracy(expected, predicted) << '\n';
+            << kittenlearn::metrics::accuracy(expected, predicted) << '\n';
 }
