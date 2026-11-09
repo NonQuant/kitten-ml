@@ -1,66 +1,80 @@
 #pragma once
-
-#include <kittenlearn/detail/gradient_descent.hpp>
-#include <kittenlearn/detail/validation.hpp>
-
+#include <kittenlearn/classical/linear_regression.hpp>
 namespace kittenlearn::classical {
-
-// Binary classification with arbitrary integer class labels.
-class LogisticRegression {
+template <class T = float> class LogisticRegression {
 public:
-  explicit LogisticRegression(double learning_rate = 0.1, int iterations = 1000)
-      : learning_rate_(learning_rate), iterations_(iterations) {
-    detail::validate_descent(learning_rate, iterations);
+  using Input = Eigen::Ref<const MatRM<T>>;
+  struct State {
+    MatRM<T> coef, intercept;
+    int n_classes = 0;
+  };
+  explicit LogisticRegression(T learning_rate = T(0.1), int iterations = 1000)
+      : rate_(learning_rate), iterations_(iterations) {
+    detail::validate_descent(rate_, iterations_);
   }
-
-  LogisticRegression &fit(const Eigen::MatrixXd &X, const Eigen::VectorXi &y) {
-    detail::validate_supervised(X, y);
-    const int low = y.minCoeff(), high = y.maxCoeff();
-    if (low == high)
-      throw std::invalid_argument("LogisticRegression requires two classes");
-    Eigen::MatrixXd targets(y.size(), 1);
-    for (Eigen::Index row = 0; row < y.size(); ++row) {
-      if (y(row) != low && y(row) != high)
-        throw std::invalid_argument(
-            "LogisticRegression supports only two classes");
-      targets(row, 0) = y(row) == high ? 1.0 : 0.0;
+  LogisticRegression &fit(Input X, const Eigen::Ref<const Labels> &y,
+                          int n_classes) {
+    detail::validate_features(X);
+    detail::validate_labels(X.rows(), y, n_classes);
+    if (n_classes < 2)
+      throw std::invalid_argument(
+          "LogisticRegression requires at least two classes");
+    Tensor<T> input(X),
+        coef(Shape{static_cast<std::size_t>(X.cols()),
+                   static_cast<std::size_t>(n_classes)},
+             true),
+        bias(Shape{1, static_cast<std::size_t>(n_classes)}, true);
+    nn::SGD<T> optimizer({coef, bias}, rate_);
+    Tensor<T> targets(
+        kernels::Cpu<T>::class_targets(y, static_cast<std::size_t>(n_classes)));
+    for (int i = 0; i < iterations_; ++i) {
+      optimizer.zero_grad();
+      cross_entropy(matmul(input, coef) + bias, targets).backward();
+      optimizer.step();
+      if (!coef.all_finite() || !bias.all_finite())
+        throw std::runtime_error(
+            "gradient descent diverged; reduce learning_rate");
     }
-    weights_ = detail::train_linear_model(X, targets, learning_rate_,
-                                          iterations_, true);
-    low_ = low;
-    high_ = high;
+    set_state({coef.eigen(), bias.eigen(), n_classes});
     return *this;
   }
-
-  LogisticRegression &fit(const Eigen::MatrixXd &X, const Eigen::MatrixXd &y) {
-    detail::validate_supervised(X, y);
-    return fit(X, detail::class_labels(y));
+  MatRM<T> predict_proba(Input X) const {
+    const auto &s = state();
+    detail::validate_feature_count(X, s.coef.rows());
+    MatRM<T> logits = (X * s.coef).rowwise() + s.intercept.row(0);
+    NoGradGuard guard;
+    return softmax(Tensor<T>(logits)).eigen();
   }
-
-  // One probability per sample, for the larger of the two class labels.
-  Eigen::VectorXd predict_proba(const Eigen::MatrixXd &X) const {
-    if (!is_fitted())
-      throw std::logic_error("LogisticRegression must be fitted");
-    detail::validate_feature_count(X, weights_.rows() - 1);
-    auto logits = Tensor<double>((X * weights_.topRows(X.cols())).array() +
-                                 weights_(X.cols(), 0));
-    auto probabilities = sigmoid(logits);
-    Eigen::VectorXd result = probabilities.eigen().col(0);
+  Labels predict(Input X) const {
+    auto p = predict_proba(X);
+    Labels result(X.rows());
+    for (Eigen::Index i = 0; i < X.rows(); ++i) {
+      Eigen::Index label;
+      p.row(i).maxCoeff(&label);
+      result(i) = static_cast<std::int32_t>(label);
+    }
     return result;
   }
-
-  Eigen::VectorXi predict(const Eigen::MatrixXd &X) const {
-    return predict_proba(X).unaryExpr(
-        [this](double p) { return p >= 0.5 ? high_ : low_; });
+  bool is_fitted() const noexcept { return state_.has_value(); }
+  const State &state() const {
+    if (!state_)
+      throw std::logic_error("LogisticRegression must be fitted");
+    return *state_;
+  }
+  void set_state(State s) {
+    detail::validate_features(s.coef);
+    detail::validate_features(s.intercept);
+    if (s.n_classes < 2 || s.coef.cols() != s.n_classes ||
+        s.intercept.rows() != 1 || s.intercept.cols() != s.n_classes)
+      throw std::invalid_argument("invalid logistic regression state");
+    state_ = std::move(s);
   }
 
-  bool is_fitted() const noexcept { return weights_.size() > 0; }
-
 private:
-  double learning_rate_;
+  T rate_;
   int iterations_;
-  int low_ = 0, high_ = 1;
-  Eigen::MatrixXd weights_;
+  std::optional<State> state_;
 };
-
+extern template class LogisticRegression<float>;
+extern template class LogisticRegression<double>;
 } // namespace kittenlearn::classical

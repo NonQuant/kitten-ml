@@ -16,7 +16,8 @@ target_link_libraries(kittenlearn INTERFACE Eigen3::Eigen)
 
 # Phase 1 explicit scalar instantiations; the interface remains until Phase 2.
 add_library(kittenlearn_engine OBJECT cpp/src/core/storage.cpp
-  cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp)
+  cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp
+  cpp/src/classical/supervised.cpp)
 target_include_directories(kittenlearn_engine PRIVATE ${CMAKE_SOURCE_DIR}/cpp/include)
 target_link_libraries(kittenlearn_engine PRIVATE Eigen3::Eigen)
 target_sources(kittenlearn INTERFACE $<TARGET_OBJECTS:kittenlearn_engine>)
@@ -38,6 +39,7 @@ add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
                      tests/test_gradients.cpp tests/test_nn.cpp
                      tests/classical/test_knn.cpp
                      tests/classical/test_estimators.cpp
+                     tests/classical/test_supervised.cpp
                      tests/classical/test_kmeans.cpp
                      tests/classical/test_pca.cpp)
 target_sources(tests PRIVATE

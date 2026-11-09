@@ -1,21 +1,18 @@
 #pragma once
-
-#include <Eigen/Dense>
-
+#include <kittenlearn/core/types.hpp>
+#include <stdexcept>
 namespace kittenlearn::detail {
-
-// Returns D(i, j) = ||left.row(i) - right.row(j)||^2.
-inline Eigen::MatrixXd
-squared_euclidean_distances(const Eigen::MatrixXd &left,
-                            const Eigen::MatrixXd &right) {
-  Eigen::VectorXd left_norms = left.rowwise().squaredNorm();
-  Eigen::VectorXd right_norms = right.rowwise().squaredNorm();
-  Eigen::MatrixXd distances =
-      left_norms.replicate(1, right.rows()) +
-      right_norms.transpose().replicate(left.rows(), 1) -
-      2.0 * left * right.transpose();
-  // Roundoff can make mathematically zero distances slightly negative.
-  return distances.cwiseMax(0.0);
+template <class A, class B>
+MatRM<double> squared_euclidean_distances(const Eigen::MatrixBase<A> &X,
+                                          const Eigen::MatrixBase<B> &Y) {
+  if (X.cols() != Y.cols())
+    throw std::invalid_argument("distance feature counts must match");
+  MatRM<double> distances(X.rows(), Y.rows());
+  for (Eigen::Index i = 0; i < X.rows(); ++i)
+    for (Eigen::Index j = 0; j < Y.rows(); ++j)
+      distances(i, j) =
+          (X.row(i).template cast<double>() - Y.row(j).template cast<double>())
+              .squaredNorm();
+  return distances;
 }
-
 } // namespace kittenlearn::detail

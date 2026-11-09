@@ -1,65 +1,40 @@
 #pragma once
-
-#include <Eigen/Dense>
-
 #include <cmath>
-#include <limits>
+#include <kittenlearn/core/types.hpp>
 #include <stdexcept>
 #include <string>
-
 namespace kittenlearn::detail {
-
-inline void validate_features(const Eigen::MatrixXd &X,
-                              const char *name = "X") {
+template <class Derived>
+void validate_features(const Eigen::MatrixBase<Derived> &X,
+                       const char *name = "X") {
   if (X.rows() == 0 || X.cols() == 0)
     throw std::invalid_argument(std::string(name) + " must not be empty");
   if (!X.allFinite())
     throw std::invalid_argument(std::string(name) +
                                 " must contain only finite values");
 }
-
-inline void validate_feature_count(const Eigen::MatrixXd &X,
-                                   Eigen::Index expected) {
+template <class Derived>
+void validate_feature_count(const Eigen::MatrixBase<Derived> &X,
+                            Eigen::Index expected) {
   validate_features(X);
   if (X.cols() != expected)
     throw std::invalid_argument("X has an unexpected number of features");
 }
-
-inline void validate_supervised(const Eigen::MatrixXd &X,
-                                const Eigen::VectorXi &y) {
+template <class XType, class YType>
+void validate_supervised(const Eigen::MatrixBase<XType> &X,
+                         const Eigen::MatrixBase<YType> &y) {
   validate_features(X);
-  if (y.size() == 0)
-    throw std::invalid_argument("y must not be empty");
-  if (X.rows() != y.size())
-    throw std::invalid_argument("X and y must have the same number of samples");
-}
-
-inline void validate_supervised(const Eigen::MatrixXd &X,
-                                const Eigen::MatrixXd &y) {
-  validate_features(X);
-  if (y.rows() == 0 || y.cols() == 0)
-    throw std::invalid_argument("y must not be empty");
-  if (!y.allFinite())
-    throw std::invalid_argument("y must contain only finite values");
+  validate_features(y, "y");
   if (X.rows() != y.rows())
     throw std::invalid_argument("X and y must have the same number of samples");
 }
-
-inline Eigen::VectorXi class_labels(const Eigen::MatrixXd &y) {
-  if (y.cols() != 1)
-    throw std::invalid_argument("classification targets must have one column");
-
-  Eigen::VectorXi labels(y.rows());
-  for (Eigen::Index row = 0; row < y.rows(); ++row) {
-    const double value = y(row, 0);
-    if (!std::isfinite(value) || std::floor(value) != value ||
-        value < static_cast<double>(std::numeric_limits<int>::min()) ||
-        value > static_cast<double>(std::numeric_limits<int>::max()))
+inline void validate_labels(Eigen::Index samples,
+                            const Eigen::Ref<const Labels> &y, int n_classes) {
+  if (n_classes <= 0 || y.size() != samples || samples == 0)
+    throw std::invalid_argument("invalid class count or label count");
+  for (Eigen::Index i = 0; i < y.size(); ++i)
+    if (y(i) < 0 || y(i) >= n_classes)
       throw std::invalid_argument(
-          "classification targets must be integer-valued");
-    labels(row) = static_cast<int>(value);
-  }
-  return labels;
+          "labels must be int32 class indices in [0, n_classes)");
 }
-
 } // namespace kittenlearn::detail

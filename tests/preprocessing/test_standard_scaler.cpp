@@ -36,7 +36,7 @@ TEST_CASE("Split, scale, fit and evaluate a regression workflow",
   kittenlearn::preprocessing::StandardScaler scaler;
   const auto train = scaler.fit_transform(split.X_train);
   const auto test = scaler.transform(split.X_test);
-  kittenlearn::classical::LinearRegression model(0.1, 500);
+  kittenlearn::classical::LinearRegression<double> model(0.1, 500);
   const auto prediction = model.fit(train, split.y_train).predict(test);
   REQUIRE(kittenlearn::metrics::mean_squared_error(split.y_test, prediction) <
           1e-10);
