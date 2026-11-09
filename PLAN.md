@@ -233,14 +233,14 @@ Phases are ordered so that something builds and tests pass at the end of each on
 - [x] Port the diamond-dependency and broadcasting gradient tests
 
 **Classical algorithms (C++ side)**
-- [ ] Change every algorithm's inputs to `Eigen::Ref<const MatRM<T>>` (works with zero-copy maps)
+- [x] Change every algorithm's inputs to `Eigen::Ref<const MatRM<T>>` (works with zero-copy maps)
 - [x] Classifiers take `int32` labels `0..K-1` plus `n_classes`; remove the duplicate `MatrixXd` `fit` overloads
 - [x] `LogisticRegression`: binary → **multinomial** (softmax + cross-entropy); binary becomes the K=2 case
 - [x] `predict_proba` for `KNNClassifier` (vote fractions) and `DecisionTreeClassifier` (leaf class fractions)
 - [x] Add `DecisionTreeRegressor` (variance reduction) and `KNNRegressor`, since they're cheap given the existing code
-- [ ] `KMeans`: k-means++ init, `n_init`, `inertia_`
-- [ ] PCA: accumulate covariance in double even for float32 input; add `explained_variance_ratio_`
-- [ ] Each algorithm exposes its fitted state as plain data (for pickling, in Phase 3)
+- [x] `KMeans`: k-means++ init, `n_init`, `inertia_`
+- [x] PCA: accumulate covariance in double even for float32 input; add `explained_variance_ratio_`
+- [x] Each algorithm exposes its fitted state as plain data (for pickling, in Phase 3)
 
 ### Phase 2 — Compiled library and build system
 - [ ] Split headers into `cpp/include` (declarations) and `cpp/src` (implementations)

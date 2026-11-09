@@ -1,6 +1,6 @@
 # kitten-learn
 
-kitten-learn is a small, header-only, sklearn-flavored ML library in C++, with
+kitten-learn is a small, sklearn-flavored ML library with a C++ engine, with
 an autograd engine at its core.
 
 The goal is one coherent package for classical machine learning, neural
@@ -13,6 +13,9 @@ namespaces:
 
 ```text
 cpp/include/kittenlearn/
+├── core/            # aligned storage, shapes, dtype, device, seeded RNG
+├── autograd/        # gradient recording guard
+├── kernels/         # CPU numeric kernel interface
 ├── classical/       # classifiers, regression, clustering, and PCA
 ├── data/            # datasets, loaders, and generators
 ├── detail/          # internal validation and distance helpers
@@ -32,41 +35,42 @@ Prefer namespaced includes in new code:
 ```cpp
 #include <kittenlearn/classical/knn.hpp>
 
-kittenlearn::classical::KNNClassifier model(3);
-model.fit(X_train, y_train);
+kittenlearn::classical::KNNClassifier<> model(3);
+model.fit(X_train, y_train, n_classes);
 Eigen::VectorXi predictions = model.predict(X_test);
 ```
 
 `Dataset`, `Batch`, and `DataLoader` live in `kittenlearn::data`.
 Synthetic generators remain in `kittenlearn` until the Python API replaces them.
 
-The five predictive estimators share a method convention, without requiring a
-virtual base class:
+The engine uses `MatRM<T>` (row-major matrices) and `Eigen::Ref` inputs.
+Numeric engines default to `float` and are instantiated for `float` and `double`.
+Classifiers take `Labels` (int32 indices in `0..n_classes-1`) and an explicit
+`n_classes` argument to `fit`. Encoding arbitrary labels belongs in the future
+Python front end. `predict_proba` returns one column per class; `predict` chooses
+the largest probability, resolving ties toward the lowest class index.
 
 | Estimator | Training | Inference |
 | --- | --- | --- |
-| KNNClassifier | `fit(X, y)` | `predict(X)` |
-| DecisionTreeClassifier | `fit(X, y)` | `predict(X)` |
-| LinearRegression | `fit(X, y)` | `predict(X)` |
-| LogisticRegression | `fit(X, y)` | `predict(X)`, `predict_proba(X)` |
-| KMeans | `fit(X)` | `predict(X)` |
+| KNNClassifier, DecisionTreeClassifier, LogisticRegression | `fit(X, y, n_classes)` | `predict(X)`, `predict_proba(X)` |
+| LinearRegression, KNNRegressor, DecisionTreeRegressor | `fit(X, y)` | `predict(X)` |
+| KMeans | `fit(X)`, `fit_predict(X)` | `predict(X)` |
+| PCA | `fit(X)`, `fit_transform(X)` | `transform(X)` |
 
-All `fit()` methods return the estimator by reference; inference methods are
-const. PCA is the sixth algorithm and uses `fit(X)` / `transform(X)`, or
-`fit_transform(X)`, because its output is a projection.
+Logistic regression uses multinomial softmax cross-entropy, including the binary
+case. Regression targets can have multiple output columns. KMeans uses k-means++
+and `n_init` seeded restarts, retaining the lowest inertia. PCA accumulates
+covariance in double and exposes `explained_variance_ratio()`. Each algorithm
+exposes plain fitted `State` data with validated `set_state` for restoration.
 
-Inputs use rows for samples and columns for features. Classifiers accept
-`Eigen::VectorXi` labels or a single-column, integer-valued `Eigen::MatrixXd`.
-Classifier predictions are integer vectors. Linear regression accepts matrix
-targets, including multiple output columns, and returns matrix predictions.
-
-The decision tree uses Gini impurity, with configurable maximum depth and minimum
-split size; majority-vote ties choose the smallest label. Logistic regression
-supports two arbitrary integer class labels. Its `predict_proba()` returns one
-probability per sample for the larger label; `predict()` uses threshold 0.5.
-Both regressions initialize weights and bias to zero and train with Tensor
-autograd and full-batch SGD for the configured number of iterations.
-Scale features before training and reduce the learning rate if descent diverges.
+`Tensor<T>` is a shared handle with private storage, lazy gradients, and N-D
+shapes; numerical ops currently support at most two dimensions. `.eigen()` and
+`.grad()` provide CPU maps. Create tensors with `requires_grad=true` to record
+operations. `NoGradGuard` suppresses recording within its scope. `backward()`
+accumulates leaf gradients; `zero_grad()` releases them. `nn::SGD` and `nn::Adam`
+update parameters without clearing gradients. Layers use seeded Kaiming normal
+initialization. `mse_loss`, `cross_entropy`, and `bce_with_logits` use fused kernels.
+The existing C++ data and preprocessing helpers remain until their Python ports.
 
 ## Loading, splitting, and scaling data
 
@@ -81,7 +85,7 @@ kittenlearn::preprocessing::StandardScaler scaler;
 auto X_train = scaler.fit_transform(split.X_train);
 auto X_test = scaler.transform(split.X_test); // Reuses training statistics.
 
-kittenlearn::classical::LinearRegression model;
+kittenlearn::classical::LinearRegression<double> model;
 auto predictions = model.fit(X_train, split.y_train).predict(X_test);
 double mse = kittenlearn::metrics::mean_squared_error(split.y_test, predictions);
 double r2 = kittenlearn::metrics::r2_score(split.y_test, predictions);
@@ -129,7 +133,7 @@ otherwise. Negative R² values are valid.
 ## Build & run
 
     mkdir build && cd build
-    cmake ..
+    cmake .. -DKITTENLEARN_BUILD_TESTS=ON
     make
     ./demo
     ./knn_demo
