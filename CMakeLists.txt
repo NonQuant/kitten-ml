@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(KITTENLEARN_BUILD_TESTS "Build the C++ tests" OFF)
+option(KITTENLEARN_BUILD_PYTHON "Build the Python extension" OFF)
 
 if(MSVC)
   set(KITTENLEARN_WARNINGS /W4 /WX)
@@ -37,15 +38,17 @@ target_link_libraries(kittenlearn_core PUBLIC Eigen3::Eigen)
 add_library(kittenlearn INTERFACE)
 target_link_libraries(kittenlearn INTERFACE kittenlearn_core)
 
-# Neural-network demo
-add_executable(demo src/main.cpp)
-target_link_libraries(demo PRIVATE kittenlearn)
+if(NOT KITTENLEARN_BUILD_PYTHON)
+  # Neural-network demo
+  add_executable(demo src/main.cpp)
+  target_link_libraries(demo PRIVATE kittenlearn)
 
-# Classical ML examples
-foreach(example IN ITEMS knn kmeans pca decision_tree linear_regression logistic_regression)
-  add_executable(${example}_demo examples/classical/${example}.cpp)
-  target_link_libraries(${example}_demo PRIVATE kittenlearn)
-endforeach()
+  # Classical ML examples
+  foreach(example IN ITEMS knn kmeans pca decision_tree linear_regression logistic_regression)
+    add_executable(${example}_demo examples/classical/${example}.cpp)
+    target_link_libraries(${example}_demo PRIVATE kittenlearn)
+  endforeach()
+endif()
 
 if(KITTENLEARN_BUILD_TESTS)
   FetchContent_Declare(Catch2
