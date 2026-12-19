@@ -148,7 +148,9 @@ otherwise. Negative R² values are valid.
 
 ### Prerequisites
 
-    brew install cmake eigen catch2
+    brew install cmake
+
+Eigen and Catch2 are downloaded by CMake on the first configure.
 
 ### Build & run
 

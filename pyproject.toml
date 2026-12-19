@@ -1,3 +1,26 @@
+[build-system]
+requires = ["scikit-build-core>=0.12"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "kitten-learn"
+version = "0.1.0.dev0"
+description = "A small, sklearn-flavored ML library with a C++ engine"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.25"]
+
+[project.optional-dependencies]
+pandas = ["pandas"]
+sklearn = ["scikit-learn"]
+dev = ["pytest", "ruff", "pandas", "scikit-learn"]
+
+[tool.scikit-build]
+cmake.define.KITTENLEARN_BUILD_PYTHON = "ON"
+wheel.packages = ["src/kittenlearn"]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 88
