@@ -1,3 +1,6 @@
-#include <nanobind/nanobind.h>
+#include "bindings.hpp"
 
-NB_MODULE(_core, m) { m.attr("__version__") = KITTENLEARN_VERSION; }
+NB_MODULE(_core, m) {
+  m.attr("__version__") = KITTENLEARN_VERSION;
+  kittenlearn::bindings::bind_tensor(m);
+}

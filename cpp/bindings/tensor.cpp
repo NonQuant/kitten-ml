@@ -1,0 +1,62 @@
+#include "bindings.hpp"
+#include <algorithm>
+#include <kittenlearn/tensor.hpp>
+#include <nanobind/ndarray.h>
+#include <nanobind/stl/string.h>
+
+namespace nb = nanobind;
+
+namespace kittenlearn::bindings {
+namespace {
+using FloatTensor = Tensor<float>;
+using ArrayInput = nb::ndarray<const float, nb::c_contig, nb::device::cpu>;
+using NumpyArray = nb::ndarray<nb::numpy, float>;
+
+FloatTensor from_array(const ArrayInput &array) {
+  std::vector<std::size_t> dims(array.ndim());
+  for (std::size_t i = 0; i < dims.size(); ++i)
+    dims[i] = array.shape(i);
+  kernels::Array<float> data{Shape(std::move(dims))};
+  std::copy_n(array.data(), array.size(), data.storage.data());
+  return FloatTensor(std::move(data));
+}
+NumpyArray to_numpy(const FloatTensor &tensor) {
+  const auto &buffer = tensor.buffer();
+  auto *values = new float[buffer.shape.size()];
+  std::copy_n(buffer.storage.data(), buffer.shape.size(), values);
+  nb::capsule owner(values,
+                    [](void *p) noexcept { delete[] static_cast<float *>(p); });
+  return NumpyArray(values, buffer.shape.ndim(), buffer.shape.dims().data(),
+                    owner);
+}
+nb::tuple shape_of(const FloatTensor &tensor) {
+  nb::list dims;
+  for (auto dim : tensor.shape().dims())
+    dims.append(dim);
+  return nb::tuple(dims);
+}
+std::string repr(const FloatTensor &tensor) {
+  return "Tensor(shape=" + std::string(nb::str(shape_of(tensor)).c_str()) +
+         ", dtype=float32)";
+}
+} // namespace
+
+void bind_tensor(nb::module_ &m) {
+  nb::class_<FloatTensor>(m, "Tensor")
+      .def(
+          "__init__",
+          [](FloatTensor *self, const ArrayInput &data) {
+            new (self) FloatTensor(from_array(data));
+          },
+          nb::arg("data"))
+      .def_prop_ro("shape", &shape_of)
+      .def_prop_ro("dtype",
+                   [](const FloatTensor &) {
+                     return nb::module_::import_("numpy").attr("dtype")(
+                         "float32");
+                   })
+      .def("numpy", &to_numpy)
+      .def("item", &FloatTensor::item)
+      .def("__repr__", &repr);
+}
+} // namespace kittenlearn::bindings
