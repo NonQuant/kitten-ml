@@ -1,6 +1,5 @@
 #include "bindings.hpp"
 #include <algorithm>
-#include <kittenlearn/tensor.hpp>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/string.h>
 
@@ -42,7 +41,8 @@ std::string repr(const FloatTensor &tensor) {
 } // namespace
 
 void bind_tensor(nb::module_ &m) {
-  nb::class_<FloatTensor>(m, "Tensor")
+  nb::class_<FloatTensor> tensor(m, "Tensor");
+  tensor
       .def(
           "__init__",
           [](FloatTensor *self, const ArrayInput &data) {
@@ -58,5 +58,6 @@ void bind_tensor(nb::module_ &m) {
       .def("numpy", &to_numpy)
       .def("item", &FloatTensor::item)
       .def("__repr__", &repr);
+  bind_ops(tensor);
 }
 } // namespace kittenlearn::bindings

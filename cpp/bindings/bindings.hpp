@@ -1,6 +1,10 @@
 #pragma once
+// Python.h has to be included before any standard header.
 #include <nanobind/nanobind.h>
+
+#include <kittenlearn/tensor.hpp>
 
 namespace kittenlearn::bindings {
 void bind_tensor(nanobind::module_ &m);
+void bind_ops(nanobind::class_<Tensor<float>> &tensor);
 } // namespace kittenlearn::bindings
