@@ -59,7 +59,7 @@ if(KITTENLEARN_BUILD_PYTHON)
   FetchContent_MakeAvailable(nanobind)
 
   nanobind_add_module(_core NB_STATIC cpp/bindings/module.cpp
-    cpp/bindings/tensor.cpp cpp/bindings/ops.cpp)
+    cpp/bindings/tensor.cpp cpp/bindings/ops.cpp cpp/bindings/autograd.cpp)
   target_link_libraries(_core PRIVATE kittenlearn_core)
   target_compile_definitions(_core PRIVATE
     KITTENLEARN_VERSION="${SKBUILD_PROJECT_VERSION_FULL}")

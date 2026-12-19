@@ -11,13 +11,13 @@ using FloatTensor = Tensor<float>;
 using ArrayInput = nb::ndarray<const float, nb::c_contig, nb::device::cpu>;
 using NumpyArray = nb::ndarray<nb::numpy, float>;
 
-FloatTensor from_array(const ArrayInput &array) {
+FloatTensor from_array(const ArrayInput &array, bool requires_grad) {
   std::vector<std::size_t> dims(array.ndim());
   for (std::size_t i = 0; i < dims.size(); ++i)
     dims[i] = array.shape(i);
   kernels::Array<float> data{Shape(std::move(dims))};
   std::copy_n(array.data(), array.size(), data.storage.data());
-  return FloatTensor(std::move(data));
+  return FloatTensor(std::move(data), requires_grad);
 }
 NumpyArray to_numpy(const FloatTensor &tensor) {
   const auto &buffer = tensor.buffer();
@@ -36,7 +36,8 @@ nb::tuple shape_of(const FloatTensor &tensor) {
 }
 std::string repr(const FloatTensor &tensor) {
   return "Tensor(shape=" + std::string(nb::str(shape_of(tensor)).c_str()) +
-         ", dtype=float32)";
+         ", dtype=float32" +
+         (tensor.requires_grad() ? ", requires_grad=True)" : ")");
 }
 } // namespace
 
@@ -45,10 +46,10 @@ void bind_tensor(nb::module_ &m) {
   tensor
       .def(
           "__init__",
-          [](FloatTensor *self, const ArrayInput &data) {
-            new (self) FloatTensor(from_array(data));
+          [](FloatTensor *self, const ArrayInput &data, bool requires_grad) {
+            new (self) FloatTensor(from_array(data, requires_grad));
           },
-          nb::arg("data"))
+          nb::arg("data"), nb::kw_only(), nb::arg("requires_grad") = false)
       .def_prop_ro("shape", &shape_of)
       .def_prop_ro("dtype",
                    [](const FloatTensor &) {
@@ -59,5 +60,6 @@ void bind_tensor(nb::module_ &m) {
       .def("item", &FloatTensor::item)
       .def("__repr__", &repr);
   bind_ops(tensor);
+  bind_autograd(m, tensor);
 }
 } // namespace kittenlearn::bindings
