@@ -20,7 +20,8 @@ target_include_directories(Eigen3::Eigen INTERFACE ${eigen_SOURCE_DIR})
 
 add_library(kittenlearn_core STATIC cpp/src/core/storage.cpp
   cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp
-  cpp/src/classical/knn.cpp cpp/src/classical/supervised.cpp
+  cpp/src/classical/knn.cpp cpp/src/classical/decision_tree.cpp
+  cpp/src/classical/supervised.cpp
   cpp/src/classical/unsupervised.cpp)
 set_target_properties(kittenlearn_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(kittenlearn_core PUBLIC ${PROJECT_SOURCE_DIR}/cpp/include)
