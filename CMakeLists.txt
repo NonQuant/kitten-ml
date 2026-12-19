@@ -7,6 +7,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(KITTENLEARN_BUILD_TESTS "Build the C++ tests" OFF)
 
+if(MSVC)
+  set(KITTENLEARN_WARNINGS /W4 /WX)
+else()
+  set(KITTENLEARN_WARNINGS -Wall -Wextra -Wpedantic -Werror)
+endif()
+
 include(FetchContent)
 # SOURCE_SUBDIR points nowhere so that Eigen's own targets are not configured.
 FetchContent_Declare(eigen
@@ -24,6 +30,7 @@ add_library(kittenlearn_core STATIC cpp/src/core/storage.cpp
   cpp/src/classical/linear_models.cpp cpp/src/classical/kmeans.cpp
   cpp/src/classical/pca.cpp)
 set_target_properties(kittenlearn_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(kittenlearn_core PRIVATE ${KITTENLEARN_WARNINGS})
 target_include_directories(kittenlearn_core PUBLIC ${PROJECT_SOURCE_DIR}/cpp/include)
 target_link_libraries(kittenlearn_core PUBLIC Eigen3::Eigen)
 
@@ -65,5 +72,6 @@ if(KITTENLEARN_BUILD_TESTS)
     tests/preprocessing/test_standard_scaler.cpp
     tests/metrics/test_metrics.cpp)
   target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain Threads::Threads)
+  target_compile_options(tests PRIVATE ${KITTENLEARN_WARNINGS})
   add_test(NAME UnitTests COMMAND tests)
 endif()
