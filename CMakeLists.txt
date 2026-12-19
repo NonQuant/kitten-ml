@@ -50,6 +50,22 @@ if(NOT KITTENLEARN_BUILD_PYTHON)
   endforeach()
 endif()
 
+if(KITTENLEARN_BUILD_PYTHON)
+  find_package(Python 3.11 REQUIRED COMPONENTS Interpreter Development.Module)
+  FetchContent_Declare(nanobind
+    GIT_REPOSITORY https://github.com/wjakob/nanobind.git
+    GIT_TAG v3.1.0
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(nanobind)
+
+  nanobind_add_module(_core NB_STATIC cpp/bindings/module.cpp)
+  target_link_libraries(_core PRIVATE kittenlearn_core)
+  target_compile_definitions(_core PRIVATE
+    KITTENLEARN_VERSION="${SKBUILD_PROJECT_VERSION_FULL}")
+  target_compile_options(_core PRIVATE ${KITTENLEARN_WARNINGS})
+  install(TARGETS _core DESTINATION kittenlearn)
+endif()
+
 if(KITTENLEARN_BUILD_TESTS)
   FetchContent_Declare(Catch2
     GIT_REPOSITORY https://github.com/catchorg/Catch2.git
