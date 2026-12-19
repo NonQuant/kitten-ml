@@ -18,20 +18,16 @@ FetchContent_MakeAvailable(eigen)
 add_library(Eigen3::Eigen INTERFACE IMPORTED)
 target_include_directories(Eigen3::Eigen INTERFACE ${eigen_SOURCE_DIR})
 
-add_library(kittenlearn_headers INTERFACE)
-target_include_directories(kittenlearn_headers INTERFACE ${PROJECT_SOURCE_DIR}/cpp/include)
-target_link_libraries(kittenlearn_headers INTERFACE Eigen3::Eigen)
-
-add_library(kittenlearn INTERFACE)
-target_link_libraries(kittenlearn INTERFACE kittenlearn_headers)
-
-# Phase 1 explicit scalar instantiations; the interface remains until Phase 2.
-add_library(kittenlearn_engine OBJECT cpp/src/core/storage.cpp
+add_library(kittenlearn_core STATIC cpp/src/core/storage.cpp
   cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp
   cpp/src/classical/supervised.cpp
   cpp/src/classical/unsupervised.cpp)
-target_link_libraries(kittenlearn_engine PRIVATE kittenlearn_headers)
-target_sources(kittenlearn INTERFACE $<TARGET_OBJECTS:kittenlearn_engine>)
+set_target_properties(kittenlearn_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(kittenlearn_core PUBLIC ${PROJECT_SOURCE_DIR}/cpp/include)
+target_link_libraries(kittenlearn_core PUBLIC Eigen3::Eigen)
+
+add_library(kittenlearn INTERFACE)
+target_link_libraries(kittenlearn INTERFACE kittenlearn_core)
 
 # Neural-network demo
 add_executable(demo src/main.cpp)
