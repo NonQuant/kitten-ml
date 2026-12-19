@@ -4,4 +4,5 @@ NB_MODULE(_core, m) {
   m.attr("__version__") = KITTENLEARN_VERSION;
   kittenlearn::bindings::bind_tensor(m);
   kittenlearn::bindings::bind_supervised(m);
+  kittenlearn::bindings::bind_unsupervised(m);
 }

@@ -7,6 +7,7 @@
 namespace kittenlearn::bindings {
 void bind_tensor(nanobind::module_ &m);
 void bind_supervised(nanobind::module_ &m);
+void bind_unsupervised(nanobind::module_ &m);
 void bind_autograd(nanobind::module_ &m,
                    nanobind::class_<Tensor<float>> &tensor);
 void bind_ops(nanobind::class_<Tensor<float>> &tensor);
