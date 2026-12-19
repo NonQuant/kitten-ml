@@ -25,6 +25,14 @@ def test_matmul_gradients_keep_the_operand_shapes():
     np.testing.assert_allclose(weights.grad.numpy(), [[5.0, 5.0], [6.0, 6.0]])
 
 
+def test_gradients_flow_through_matrix_operands():
+    x = leaf([[1.0, 2.0], [3.0, 4.0]])
+    w = leaf([[5.0, 6.0], [7.0, 8.0]])
+    ((x * w).sum() + (x @ w).sum()).backward()
+    np.testing.assert_allclose(x.grad.numpy(), [[16.0, 21.0], [18.0, 23.0]])
+    np.testing.assert_allclose(w.grad.numpy(), [[5.0, 6.0], [9.0, 10.0]])
+
+
 def test_broadcast_gradients_are_summed_back_to_the_input_shape():
     bias = leaf([1.0, 2.0, 3.0])
     (kl.Tensor(np.ones((2, 3))) + bias).sum().backward()

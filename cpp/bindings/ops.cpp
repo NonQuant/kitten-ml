@@ -25,10 +25,13 @@ Dims broadcast_dims(Dims a, Dims b) {
       a[offset + i] = b[i];
   return a;
 }
+// Even a reshape that changes nothing costs a graph node and a gradient copy.
+FloatTensor shaped(const FloatTensor &a, Dims dims) {
+  return a.shape().dims() == dims ? a : reshape(a, Shape(std::move(dims)));
+}
 FloatTensor broadcast(BinaryOp op, const FloatTensor &a, const FloatTensor &b) {
   const auto out = op(as_row(a), as_row(b));
-  return reshape(out,
-                 Shape(broadcast_dims(a.shape().dims(), b.shape().dims())));
+  return shaped(out, broadcast_dims(a.shape().dims(), b.shape().dims()));
 }
 FloatTensor matmul_any(const FloatTensor &a, const FloatTensor &b) {
   const auto a_ndim = a.shape().ndim(), b_ndim = b.shape().ndim();
@@ -40,7 +43,7 @@ FloatTensor matmul_any(const FloatTensor &a, const FloatTensor &b) {
     dims.push_back(out.shape().rows());
   if (b_ndim == 2)
     dims.push_back(out.shape().cols());
-  return reshape(out, Shape(std::move(dims)));
+  return shaped(out, std::move(dims));
 }
 int positive_axis(const FloatTensor &a, int axis) {
   const auto ndim = static_cast<int>(a.shape().ndim());
