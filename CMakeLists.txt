@@ -5,6 +5,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(KITTENLEARN_BUILD_TESTS "Build the C++ tests" OFF)
+
 include(FetchContent)
 # SOURCE_SUBDIR points nowhere so that Eigen's own targets are not configured.
 FetchContent_Declare(eigen
@@ -15,9 +17,6 @@ FetchContent_Declare(eigen
 FetchContent_MakeAvailable(eigen)
 add_library(Eigen3::Eigen INTERFACE IMPORTED)
 target_include_directories(Eigen3::Eigen INTERFACE ${eigen_SOURCE_DIR})
-
-find_package(Catch2 3 REQUIRED)
-find_package(Threads REQUIRED)
 
 # Header-only interface library for your own kittenlearn code (cpp/include/)
 add_library(kittenlearn INTERFACE)
@@ -43,22 +42,30 @@ foreach(example IN ITEMS knn kmeans pca decision_tree linear_regression logistic
   target_link_libraries(${example}_demo PRIVATE kittenlearn)
 endforeach()
 
-# Tests — proves Catch2 is wired up correctly
-enable_testing()
-add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
-                     tests/test_namespace.cpp
-                     tests/test_gradients.cpp tests/test_nn.cpp
-                     tests/classical/test_knn.cpp
-                     tests/classical/test_estimators.cpp
-                     tests/classical/test_supervised.cpp
-                     tests/classical/test_kmeans.cpp
-                     tests/classical/test_pca.cpp)
-target_sources(tests PRIVATE
-  tests/core/test_storage.cpp
-  tests/core/test_tensor.cpp
-  tests/data/test_csv.cpp
-  tests/data/test_split.cpp
-  tests/preprocessing/test_standard_scaler.cpp
-  tests/metrics/test_metrics.cpp)
-target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain Threads::Threads)
-add_test(NAME UnitTests COMMAND tests)
+if(KITTENLEARN_BUILD_TESTS)
+  FetchContent_Declare(Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG v3.8.1
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(Catch2)
+  find_package(Threads REQUIRED)
+
+  enable_testing()
+  add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
+                       tests/test_namespace.cpp
+                       tests/test_gradients.cpp tests/test_nn.cpp
+                       tests/classical/test_knn.cpp
+                       tests/classical/test_estimators.cpp
+                       tests/classical/test_supervised.cpp
+                       tests/classical/test_kmeans.cpp
+                       tests/classical/test_pca.cpp)
+  target_sources(tests PRIVATE
+    tests/core/test_storage.cpp
+    tests/core/test_tensor.cpp
+    tests/data/test_csv.cpp
+    tests/data/test_split.cpp
+    tests/preprocessing/test_standard_scaler.cpp
+    tests/metrics/test_metrics.cpp)
+  target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain Threads::Threads)
+  add_test(NAME UnitTests COMMAND tests)
+endif()
