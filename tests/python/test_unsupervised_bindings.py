@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from kittenlearn import _core
+from kittenlearn.exceptions import KittenLearnError
 
 X = np.array([[0, 0], [0, 1], [1, 0], [8, 8], [8, 9], [9, 8]], dtype=np.float32)
 
@@ -55,5 +56,5 @@ def test_pca_state_restores_identical_projections():
     "call", [lambda: _core.KMeans(2).predict(X), lambda: _core.PCA(1).transform(X)]
 )
 def test_unfitted_models_refuse_to_run(call):
-    with pytest.raises(RuntimeError, match="must be fitted"):
+    with pytest.raises(KittenLearnError, match="must be fitted"):
         call()

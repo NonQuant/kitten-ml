@@ -5,6 +5,7 @@
 #include <kittenlearn/tensor.hpp>
 
 namespace kittenlearn::bindings {
+void bind_errors();
 void bind_tensor(nanobind::module_ &m);
 void bind_supervised(nanobind::module_ &m);
 void bind_unsupervised(nanobind::module_ &m);

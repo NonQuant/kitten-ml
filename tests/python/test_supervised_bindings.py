@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from kittenlearn import _core
+from kittenlearn.exceptions import KittenLearnError
 
 X = np.array([[0, 0], [0, 1], [1, 0], [5, 5], [5, 6], [6, 5]], dtype=np.float32)
 LABELS = np.array([0, 0, 0, 1, 1, 1], dtype=np.int32)
@@ -62,7 +63,7 @@ def test_state_arrays_are_copies():
 
 @pytest.mark.parametrize("make", CLASSIFIERS + REGRESSORS)
 def test_unfitted_models_refuse_to_predict(make):
-    with pytest.raises(RuntimeError, match="must be fitted"):
+    with pytest.raises(KittenLearnError, match="must be fitted"):
         make().predict(QUERIES)
 
 

@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 import kittenlearn as kl
+from kittenlearn.exceptions import KittenLearnError
 
 
 def leaf(values):
@@ -89,5 +90,5 @@ def test_requires_grad_shows_in_the_repr():
 
 
 def test_backward_needs_a_tracked_tensor():
-    with pytest.raises(RuntimeError, match="does not require gradients"):
+    with pytest.raises(KittenLearnError, match="does not require gradients"):
         kl.Tensor(np.ones(2)).backward()
