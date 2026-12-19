@@ -1,12 +1,32 @@
 # kitten-learn
 
-kitten-learn is a small, sklearn-flavored ML library with a C++ engine, with
-an autograd engine at its core.
+kitten-learn is a small, sklearn-flavored ML library for Python with a C++
+engine and an autograd core.
 
-The goal is one coherent package for classical machine learning, neural
-networks, preprocessing, data handling, and evaluation.
+The goal is one dataset for classical models and neural networks: load the data
+once, split it once, fit preprocessing on the training rows only, and hand the
+same object to either kind of model. Names follow scikit-learn, so
+`LogisticRegression`, `KNeighborsClassifier` and `StandardScaler` mean what you
+expect.
 
-## Public headers
+The Python package is not available yet. What exists today is the C++ engine,
+and [docs/PLAN.md](docs/PLAN.md) describes the way from here to v0.1.
+
+## Roadmap
+
+| Milestone | Deliverable                                             | Status      |
+| --------- | ------------------------------------------------------- | ----------- |
+| M0        | C++ engine: autograd, classical estimators, optimizers  | Done        |
+| M1        | Compiled library and Python bindings                    | Not started |
+| M2        | `Dataset` with splitting and preprocessing              | Not started |
+| M3        | Metrics and classical models                            | Not started |
+| M4        | Neural networks on the same `Dataset`                   | Not started |
+| M5        | Docs, examples and benchmarks                           | Not started |
+| M6        | Wheels and PyPI release                                 | Not started |
+
+## Developing the engine
+
+### Public headers
 
 All supported headers live below `cpp/include/kittenlearn` and mirror their C++
 namespaces:
@@ -72,7 +92,7 @@ update parameters without clearing gradients. Layers use seeded Kaiming normal
 initialization. `mse_loss`, `cross_entropy`, and `bce_with_logits` use fused kernels.
 The existing C++ data and preprocessing helpers remain until their Python ports.
 
-## Loading, splitting, and scaling data
+### Loading, splitting, and scaling data
 
 ```cpp
 #include <kittenlearn/kittenlearn.hpp>
@@ -110,7 +130,7 @@ Neither partition may be empty. This is a random split without stratification.
 training columns use scale 1. `mean()` and `scale()` expose the learned
 statistics; `transform()` never updates them.
 
-## Evaluation metrics
+### Evaluation metrics
 
 Accuracy and confusion matrices accept integer label vectors:
 
@@ -126,11 +146,11 @@ a score for each output column and returns their uniform average; it requires
 at least two samples. Constant targets score 1 for perfect predictions and 0
 otherwise. Negative R² values are valid.
 
-## Prerequisites
+### Prerequisites
 
     brew install cmake eigen catch2
 
-## Build & run
+### Build & run
 
     mkdir build && cd build
     cmake .. -DKITTENLEARN_BUILD_TESTS=ON
@@ -146,12 +166,3 @@ otherwise. Negative R² values are valid.
 
 The original `demo` trains a small MLP on XOR. Each classical algorithm has its
 own demo.
-
-## Roadmap
-
-| Step | Milestone                                                                    | Deliverable                                            | Status      |
-| ---- | ---------------------------------------------------------------------------- | ------------------------------------------------------ | ----------- |
-| 1    | Autograd core — `Tensor`, `+`, `*`, `matmul`, `backward()`                   | Gradients match hand-checked values                    | Started     |
-| 2    | Ops + `nn` module — activations, losses, SGD                                 | MLP trains on a toy dataset (Iris/XOR)                 | Started     |
-| 3    | Classical ML — kNN, K-Means, PCA, Decision Trees, Linear/Logistic Regression | Each has `fit()`/`predict()` or `transform()` + demo   | Implemented |
-| 4    | Data utils, benchmarks vs. sklearn, docs                                     | README + comparison numbers (stretch: Python bindings) | Not started |
