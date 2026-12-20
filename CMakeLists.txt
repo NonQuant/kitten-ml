@@ -26,6 +26,7 @@ add_library(Eigen3::Eigen INTERFACE IMPORTED)
 target_include_directories(Eigen3::Eigen INTERFACE ${eigen_SOURCE_DIR})
 
 add_library(kittenlearn_core STATIC cpp/src/core/storage.cpp
+  cpp/src/core/sampling.cpp
   cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp
   cpp/src/classical/knn.cpp cpp/src/classical/decision_tree.cpp
   cpp/src/classical/linear_models.cpp cpp/src/classical/kmeans.cpp
@@ -88,6 +89,7 @@ if(KITTENLEARN_BUILD_TESTS)
                        tests/classical/test_pca.cpp)
   target_sources(tests PRIVATE
     tests/core/test_storage.cpp
+    tests/core/test_sampling.cpp
     tests/core/test_tensor.cpp
     tests/data/test_csv.cpp
     tests/data/test_split.cpp
