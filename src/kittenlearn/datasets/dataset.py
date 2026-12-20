@@ -16,8 +16,8 @@ from kittenlearn.exceptions import (
     SplitError,
     TaskMismatchError,
 )
-from kittenlearn.utils.tabular import is_number, normalize_missing, numeric_columns
-from kittenlearn.utils.validation import _as_numpy, _check_target, check_array
+from kittenlearn.utils.tabular import as_table, is_number
+from kittenlearn.utils.validation import _as_numpy, _check_target
 
 TASKS = ("binary", "multiclass", "regression", "unsupervised")
 MAX_INTEGER_CLASSES = 20
@@ -60,7 +60,7 @@ class Dataset:
         feature_names: Sequence[str] | None = None,
         allow_nan: bool = False,
     ) -> None:
-        features = _features(X)
+        features = as_table(X)
         names = _feature_names(feature_names, X, features.shape[1])
         target = None if y is None else _target(y, len(features))
         self._task = _resolve_task(task, target)
@@ -354,28 +354,6 @@ class Dataset:
                 f"the dataset was split with val=0, so it has no {name} split"
             )
         return self._splits[name]
-
-
-def _features(X: ArrayLike) -> np.ndarray:
-    array = _as_array(X)
-    if array.dtype.kind in "biuf":
-        return check_array(array, copy=True)
-    if array.dtype.kind not in "USO":
-        raise DataError(f"X must be numeric or text, got dtype {array.dtype}")
-    if array.ndim != 2 or array.size == 0:
-        raise DataError(f"X must be a non-empty 2-D table, got shape {array.shape}")
-    table = normalize_missing(array.astype(object))
-    if all(numeric_columns(table)):
-        return check_array(table.astype(np.float64))
-    return table
-
-
-def _as_array(X: ArrayLike) -> np.ndarray:
-    array = _as_numpy(X, "X")
-    if isinstance(X, (list, tuple)) and array.dtype.kind in "US":
-        # Building the array from text would turn numbers into strings.
-        array = np.array(X, dtype=object)
-    return array
 
 
 def _feature_names(
