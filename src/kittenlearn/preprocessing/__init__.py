@@ -1,3 +1,3 @@
-from kittenlearn.preprocessing.scalers import StandardScaler
+from kittenlearn.preprocessing.scalers import MinMaxScaler, StandardScaler
 
-__all__ = ["StandardScaler"]
+__all__ = ["MinMaxScaler", "StandardScaler"]
