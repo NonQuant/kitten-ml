@@ -30,7 +30,7 @@ add_library(kittenlearn_core STATIC cpp/src/core/storage.cpp
   cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp
   cpp/src/classical/knn.cpp cpp/src/classical/decision_tree.cpp
   cpp/src/classical/linear_models.cpp cpp/src/classical/kmeans.cpp
-  cpp/src/classical/pca.cpp)
+  cpp/src/classical/pca.cpp cpp/src/preprocessing/statistics.cpp)
 set_target_properties(kittenlearn_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(kittenlearn_core PRIVATE ${KITTENLEARN_WARNINGS})
 target_include_directories(kittenlearn_core PUBLIC ${PROJECT_SOURCE_DIR}/cpp/include)
@@ -94,6 +94,7 @@ if(KITTENLEARN_BUILD_TESTS)
     tests/data/test_csv.cpp
     tests/data/test_split.cpp
     tests/preprocessing/test_standard_scaler.cpp
+    tests/preprocessing/test_statistics.cpp
     tests/metrics/test_metrics.cpp)
   target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain Threads::Threads)
   target_compile_options(tests PRIVATE ${KITTENLEARN_WARNINGS})
