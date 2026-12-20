@@ -1,8 +1,12 @@
 import hashlib
+from collections.abc import Iterator
 from functools import cached_property
 from typing import Self
 
 import numpy as np
+
+from kittenlearn._core import Tensor, shuffled_indices
+from kittenlearn.exceptions import DataError
 
 SPLIT_NAMES = ("train", "val", "test")
 
@@ -72,6 +76,52 @@ class Split:
         else:
             digest.update(self._X.tobytes())
         return digest.hexdigest()
+
+    def batches(
+        self,
+        size: int,
+        shuffle: bool = True,
+        seed: int = 0,
+        drop_last: bool = False,
+    ) -> Iterator[tuple[Tensor, np.ndarray | None]]:
+        """Yield mini-batches covering every row once.
+
+        Parameters
+        ----------
+        size : int
+            Rows per batch; the last batch may be smaller.
+        shuffle : bool, default=True
+            Visit the rows in an order drawn from ``seed``.
+        seed : int, default=0
+        drop_last : bool, default=False
+            Skip a last batch smaller than ``size``.
+
+        Yields
+        ------
+        X : Tensor of shape (n_rows, n_features)
+        y : ndarray or None
+            int32 class indices for classification, float32 of shape
+            ``(n_rows, 1)`` for regression, ``None`` without a target.
+        """
+        if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+            raise ValueError(f"size must be a positive integer, got {size!r}")
+        if self._X.dtype == object:
+            raise DataError(
+                "batches need numeric features, but this split has text columns; "
+                "encode them with ds.preprocess(OneHotEncoder())"
+            )
+        order = shuffled_indices(len(self), seed) if shuffle else np.arange(len(self))
+        targets = self._batch_targets()
+        for start in range(0, len(self), size):
+            rows = order[start : start + size]
+            if drop_last and len(rows) < size:
+                return
+            yield Tensor(self._X[rows]), None if targets is None else targets[rows]
+
+    def _batch_targets(self) -> np.ndarray | None:
+        if self._y_encoded is None or self._y_encoded.dtype.kind != "f":
+            return self._y_encoded
+        return self._y_encoded.reshape(-1, 1)
 
     def __len__(self) -> int:
         return len(self._X)
