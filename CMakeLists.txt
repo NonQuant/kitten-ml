@@ -40,18 +40,6 @@ target_link_libraries(kittenlearn_core PUBLIC Eigen3::Eigen)
 add_library(kittenlearn INTERFACE)
 target_link_libraries(kittenlearn INTERFACE kittenlearn_core)
 
-if(NOT KITTENLEARN_BUILD_PYTHON)
-  # Neural-network demo
-  add_executable(demo src/main.cpp)
-  target_link_libraries(demo PRIVATE kittenlearn)
-
-  # Classical ML examples
-  foreach(example IN ITEMS knn kmeans pca decision_tree linear_regression logistic_regression)
-    add_executable(${example}_demo examples/classical/${example}.cpp)
-    target_link_libraries(${example}_demo PRIVATE kittenlearn)
-  endforeach()
-endif()
-
 if(KITTENLEARN_BUILD_PYTHON)
   find_package(Python 3.11 REQUIRED COMPONENTS Interpreter Development.Module)
   FetchContent_Declare(nanobind
@@ -80,8 +68,7 @@ if(KITTENLEARN_BUILD_TESTS)
   find_package(Threads REQUIRED)
 
   enable_testing()
-  add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
-                       tests/test_namespace.cpp
+  add_executable(tests tests/test_basic.cpp
                        tests/test_gradients.cpp tests/test_nn.cpp
                        tests/classical/test_knn.cpp
                        tests/classical/test_estimators.cpp
@@ -93,8 +80,6 @@ if(KITTENLEARN_BUILD_TESTS)
     tests/core/test_sampling.cpp
     tests/datasets/test_generators.cpp
     tests/core/test_tensor.cpp
-    tests/data/test_csv.cpp
-    tests/data/test_split.cpp
     tests/preprocessing/test_standard_scaler.cpp
     tests/preprocessing/test_statistics.cpp
     tests/metrics/test_metrics.cpp)

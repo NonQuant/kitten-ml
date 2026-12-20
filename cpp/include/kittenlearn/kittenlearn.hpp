@@ -1,7 +1,8 @@
 #pragma once
 
 #include <kittenlearn/classical.hpp>
-#include <kittenlearn/data.hpp>
+#include <kittenlearn/core/sampling.hpp>
+#include <kittenlearn/datasets/generators.hpp>
 #include <kittenlearn/metrics.hpp>
 #include <kittenlearn/nn.hpp>
 #include <kittenlearn/ops.hpp>
