@@ -1,5 +1,6 @@
+import os
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -76,6 +77,81 @@ class Dataset:
                 name="train",
             )
         }
+
+    @classmethod
+    def from_pandas(
+        cls,
+        df: Any,
+        target: str,
+        *,
+        task: str | None = None,
+        allow_nan: bool = False,
+    ) -> Self:
+        """Build a dataset from a DataFrame, keeping its column names.
+
+        Parameters
+        ----------
+        df : pandas.DataFrame
+        target : str
+            Name of the target column; every other column is a feature.
+        task, allow_nan
+            As in ``Dataset``.
+
+        Raises
+        ------
+        DataError
+            If ``df`` is not a DataFrame or has no column ``target``.
+        """
+        columns = getattr(df, "columns", None)
+        if columns is None:
+            raise DataError(f"df must be a pandas DataFrame, got {type(df).__name__}")
+        if target not in columns:
+            raise DataError(
+                f"target {target!r} is not a column; columns are {list(columns)}"
+            )
+        return cls(
+            df.drop(columns=[target]),
+            df[target].to_numpy(),
+            task=task,
+            allow_nan=allow_nan,
+        )
+
+    @classmethod
+    def from_csv(
+        cls,
+        path: str | os.PathLike[str],
+        target: str,
+        *,
+        task: str | None = None,
+        allow_nan: bool = False,
+        **read_csv_options: Any,
+    ) -> Self:
+        """Read a CSV file with ``pandas.read_csv`` and build a dataset.
+
+        Parameters
+        ----------
+        path : str or path-like
+        target : str
+            Name of the target column.
+        task, allow_nan
+            As in ``Dataset``.
+        **read_csv_options
+            Passed to ``pandas.read_csv``.
+
+        Raises
+        ------
+        ImportError
+            If pandas is not installed.
+        """
+        try:
+            import pandas as pd
+        except ImportError as error:
+            raise ImportError(
+                "Dataset.from_csv needs pandas; install it with "
+                "pip install 'kitten-learn[pandas]'"
+            ) from error
+        frame = pd.read_csv(path, **read_csv_options)
+        return cls.from_pandas(frame, target, task=task, allow_nan=allow_nan)
 
     @property
     def task(self) -> str:
