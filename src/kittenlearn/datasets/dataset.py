@@ -16,7 +16,7 @@ from kittenlearn.exceptions import (
     SplitError,
     TaskMismatchError,
 )
-from kittenlearn.utils.tabular import as_table, is_number
+from kittenlearn.utils.tabular import as_table, is_number, numeric_columns
 from kittenlearn.utils.validation import _as_numpy, _check_target
 
 TASKS = ("binary", "multiclass", "regression", "unsupervised")
@@ -333,6 +333,55 @@ class Dataset:
                     "stratify=True or a different seed"
                 )
 
+    def preprocess(self, *steps: Any) -> Self:
+        """Return a new dataset transformed by steps fitted on train only.
+
+        Each step is copied, fitted on the training rows, and then used to
+        transform train, validation and test. The fitted copies are kept on
+        ``preprocessing``; the steps passed in are not changed.
+
+        Parameters
+        ----------
+        *steps : preprocessing steps
+            Applied in order, for example ``SimpleImputer()``,
+            ``OneHotEncoder()``, ``StandardScaler()``.
+
+        Raises
+        ------
+        SplitError
+            If the dataset is not split.
+        DataError
+            If text columns remain after the last step.
+        """
+        if not self.is_split:
+            raise SplitError(
+                "preprocess needs a split dataset, so that the steps are fitted on "
+                "train only; call ds = ds.split() first"
+            )
+        if not steps:
+            raise ValueError("preprocess needs at least one step")
+        splits, fitted = dict(self._splits), []
+        for step in steps:
+            step = _fresh_copy(step)
+            step.fit(splits["train"])
+            names = tuple(str(name) for name in step.get_feature_names_out())
+            splits = {
+                name: Split(
+                    step.transform(split),
+                    split.y,
+                    y_encoded=split.y_encoded,
+                    feature_names=names,
+                    name=name,
+                )
+                for name, split in splits.items()
+            }
+            fitted.append(step)
+        _check_numeric(splits["train"])
+        result = copy.copy(self)
+        result._splits = splits
+        result._preprocessing = self._preprocessing + tuple(fitted)
+        return result
+
     def _with_splits(self, indices: dict[str, np.ndarray]) -> Self:
         rows = self.train
         result = copy.copy(self)
@@ -386,6 +435,30 @@ def _target(y: ArrayLike, n_samples: int) -> np.ndarray:
             f"and {len(target)}"
         )
     return target
+
+
+def _fresh_copy(step: Any) -> Any:
+    required = ("fit", "transform", "get_feature_names_out", "clone")
+    if not all(callable(getattr(step, method, None)) for method in required):
+        raise TypeError(
+            f"preprocess steps need fit, transform, get_feature_names_out and "
+            f"clone methods, got {type(step).__name__}"
+        )
+    return step.clone()
+
+
+def _check_numeric(split: Split) -> None:
+    if split.X.dtype != object:
+        return
+    text = [
+        name
+        for name, numeric in zip(split.feature_names, numeric_columns(split.X))
+        if not numeric
+    ]
+    raise DataError(
+        f"after preprocessing, columns {text} still hold text; add OneHotEncoder() "
+        "to the steps"
+    )
 
 
 def _row_key(row: np.ndarray) -> bytes | str:
