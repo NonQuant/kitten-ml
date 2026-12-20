@@ -13,7 +13,7 @@ from kittenlearn.exceptions import (
     TaskMismatchError,
 )
 from kittenlearn.utils.tabular import is_number, normalize_missing, numeric_columns
-from kittenlearn.utils.validation import _check_target, check_array
+from kittenlearn.utils.validation import _as_numpy, _check_target, check_array
 
 TASKS = ("binary", "multiclass", "regression", "unsupervised")
 MAX_INTEGER_CLASSES = 20
@@ -259,13 +259,10 @@ def _features(X: ArrayLike) -> np.ndarray:
 
 
 def _as_array(X: ArrayLike) -> np.ndarray:
-    try:
-        array = np.asarray(X)
-        if isinstance(X, (list, tuple)) and array.dtype.kind in "US":
-            # Building the array from text would turn numbers into strings.
-            array = np.array(X, dtype=object)
-    except (TypeError, ValueError) as error:
-        raise DataError(f"X must be a rectangular array: {error}") from error
+    array = _as_numpy(X, "X")
+    if isinstance(X, (list, tuple)) and array.dtype.kind in "US":
+        # Building the array from text would turn numbers into strings.
+        array = np.array(X, dtype=object)
     return array
 
 
@@ -291,10 +288,7 @@ def _feature_names(
 
 
 def _target(y: ArrayLike, n_samples: int) -> np.ndarray:
-    try:
-        target = np.array(y, copy=True)
-    except (TypeError, ValueError) as error:
-        raise DataError(f"y must be a 1-D array: {error}") from error
+    target = np.array(_as_numpy(y, "y"), copy=True)
     _check_target(target)
     if len(target) != n_samples:
         raise ShapeError(
