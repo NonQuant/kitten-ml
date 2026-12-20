@@ -382,6 +382,23 @@ class Dataset:
         result._preprocessing = self._preprocessing + tuple(fitted)
         return result
 
+    def __repr__(self) -> str:
+        features = str(self.n_features)
+        if self._preprocessing:
+            features = f"{self._preprocessing[0].n_features_in_} -> {features}"
+        lines = [
+            f"Dataset(task={self._task!r}, rows={self.n_samples}, features={features})"
+        ]
+        if self._classes is not None:
+            lines.append(f"  classes: {_short_list(self._classes.tolist())}")
+        splits = ", ".join(
+            f"{name}={len(split)}" for name, split in self._splits.items()
+        )
+        lines.append(f"  splits: {splits if self.is_split else 'none, call split()'}")
+        steps = " -> ".join(repr(step) for step in self._preprocessing)
+        lines.append(f"  preprocessing: {steps or 'none'}")
+        return "\n".join(lines)
+
     def _with_splits(self, indices: dict[str, np.ndarray]) -> Self:
         rows = self.train
         result = copy.copy(self)
@@ -435,6 +452,13 @@ def _target(y: ArrayLike, n_samples: int) -> np.ndarray:
             f"and {len(target)}"
         )
     return target
+
+
+def _short_list(values: list[Any], limit: int = 10) -> str:
+    if len(values) <= limit:
+        return repr(values)
+    shown = ", ".join(repr(value) for value in values[:limit])
+    return f"[{shown}, ... {len(values) - limit} more]"
 
 
 def _fresh_copy(step: Any) -> Any:
