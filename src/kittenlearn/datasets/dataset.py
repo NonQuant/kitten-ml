@@ -1,5 +1,6 @@
 import copy
 import os
+import warnings
 from collections.abc import Sequence
 from typing import Any, Self
 
@@ -10,6 +11,7 @@ from kittenlearn import _core
 from kittenlearn.datasets.split import Split
 from kittenlearn.exceptions import (
     DataError,
+    DuplicateRowsWarning,
     ShapeError,
     SplitError,
     TaskMismatchError,
@@ -286,7 +288,27 @@ class Dataset:
             raise SplitError(f"cannot split {len(self.train)} rows: {error}") from error
         result = self._with_splits(dict(zip(("train", "val", "test"), parts)))
         result._check_every_split_has_every_class()
+        result._warn_about_duplicate_rows()
         return result
+
+    def _warn_about_duplicate_rows(self) -> None:
+        train_rows = {_row_key(row) for row in self.train.X}
+        reports, total = [], 0
+        for name in ("test", "val"):
+            if name not in self._splits:
+                continue
+            count = sum(_row_key(row) in train_rows for row in self._splits[name].X)
+            if count:
+                reports.append(f"{count} {name} row{'s' * (count != 1)}")
+                total += count
+        if reports:
+            verb = "appears" if total == 1 else "appear"
+            warnings.warn(
+                f"{' and '.join(reports)} also {verb} in train, so scores on them "
+                "reward memorising; drop duplicate rows before splitting",
+                DuplicateRowsWarning,
+                stacklevel=3,
+            )
 
     def _check_class_sizes(self, needed: int) -> None:
         counts = np.bincount(self.train.y_encoded, minlength=len(self._classes))
@@ -386,6 +408,10 @@ def _target(y: ArrayLike, n_samples: int) -> np.ndarray:
             f"and {len(target)}"
         )
     return target
+
+
+def _row_key(row: np.ndarray) -> bytes | str:
+    return repr(row.tolist()) if row.dtype == object else row.tobytes()
 
 
 def _check_fraction(name: str, value: float, *, low_open: bool) -> None:
