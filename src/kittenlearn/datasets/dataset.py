@@ -1,3 +1,4 @@
+import copy
 import os
 from collections.abc import Sequence
 from typing import Any, Self
@@ -5,6 +6,7 @@ from typing import Any, Self
 import numpy as np
 from numpy.typing import ArrayLike
 
+from kittenlearn import _core
 from kittenlearn.datasets.split import Split
 from kittenlearn.exceptions import (
     DataError,
@@ -231,6 +233,55 @@ class Dataset:
             )
         return self.classes_[codes]
 
+    def split(
+        self,
+        test: float = 0.2,
+        val: float = 0.1,
+        stratify: bool | None = None,
+        seed: int = 0,
+    ) -> Self:
+        """Return a new dataset split into train, validation and test rows.
+
+        Parameters
+        ----------
+        test : float, default=0.2
+            Fraction of all rows held out for testing, rounded up.
+        val : float, default=0.1
+            Fraction of all rows held out for validation, rounded up; 0 turns
+            validation off.
+        stratify : bool, default=None
+            Keep class proportions in every split. ``None`` means stratified for
+            classification and plain otherwise.
+        seed : int, default=0
+
+        Raises
+        ------
+        SplitError
+            If the dataset is already split or a split would be empty.
+        """
+        if self.is_split:
+            raise SplitError(
+                "the dataset is already split; call split on the original, "
+                "unsplit dataset to change the fractions"
+            )
+        _check_fraction("test", test, low_open=True)
+        _check_fraction("val", val, low_open=False)
+        try:
+            parts = _core.split_indices(len(self.train), test, val, seed)
+        except ValueError as error:
+            raise SplitError(f"cannot split {len(self.train)} rows: {error}") from error
+        return self._with_splits(dict(zip(("train", "val", "test"), parts)))
+
+    def _with_splits(self, indices: dict[str, np.ndarray]) -> Self:
+        rows = self.train
+        result = copy.copy(self)
+        result._splits = {
+            name: rows._take(part, name)
+            for name, part in indices.items()
+            if len(part) or name != "val"
+        }
+        return result
+
     def _get_split(self, name: str) -> Split:
         if not self.is_split:
             raise SplitError(
@@ -296,6 +347,13 @@ def _target(y: ArrayLike, n_samples: int) -> np.ndarray:
             f"and {len(target)}"
         )
     return target
+
+
+def _check_fraction(name: str, value: float, *, low_open: bool) -> None:
+    numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not (numeric and (value > 0 if low_open else value >= 0) and value < 1):
+        interval = "(0, 1)" if low_open else "[0, 1)"
+        raise ValueError(f"{name} must be a fraction in {interval}, got {value!r}")
 
 
 def _resolve_task(task: str | None, target: np.ndarray | None) -> str:

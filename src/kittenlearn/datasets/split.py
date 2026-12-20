@@ -77,13 +77,15 @@ class Split:
         return len(self._X)
 
     def __getitem__(self, rows: int | slice | np.ndarray) -> Self:
-        selected = np.atleast_1d(np.arange(len(self))[rows])
+        return self._take(np.atleast_1d(np.arange(len(self))[rows]), self._name)
+
+    def _take(self, rows: np.ndarray, name: str) -> Self:
         return type(self)(
-            self._X[selected],
-            None if self._y is None else self._y[selected],
-            y_encoded=None if self._y is None else self._y_encoded[selected],
+            self._X[rows],
+            None if self._y is None else self._y[rows],
+            y_encoded=None if self._y is None else self._y_encoded[rows],
             feature_names=self._feature_names,
-            name=self._name,
+            name=name,
         )
 
     def __repr__(self) -> str:
