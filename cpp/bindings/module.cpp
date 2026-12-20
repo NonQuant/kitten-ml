@@ -6,4 +6,5 @@ NB_MODULE(_core, m) {
   kittenlearn::bindings::bind_tensor(m);
   kittenlearn::bindings::bind_supervised(m);
   kittenlearn::bindings::bind_unsupervised(m);
+  kittenlearn::bindings::bind_data(m);
 }
