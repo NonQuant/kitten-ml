@@ -266,11 +266,50 @@ class Dataset:
             )
         _check_fraction("test", test, low_open=True)
         _check_fraction("val", val, low_open=False)
+        if stratify is None:
+            stratify = self._classes is not None
+        if stratify and self._classes is None:
+            raise TaskMismatchError(
+                f"stratify=True needs a classification dataset, not {self._task}"
+            )
+        if stratify:
+            self._check_class_sizes(needed=3 if val > 0 else 2)
         try:
-            parts = _core.split_indices(len(self.train), test, val, seed)
+            parts = (
+                _core.stratified_split_indices(
+                    self.train.y_encoded, len(self._classes), test, val, seed
+                )
+                if stratify
+                else _core.split_indices(len(self.train), test, val, seed)
+            )
         except ValueError as error:
             raise SplitError(f"cannot split {len(self.train)} rows: {error}") from error
-        return self._with_splits(dict(zip(("train", "val", "test"), parts)))
+        result = self._with_splits(dict(zip(("train", "val", "test"), parts)))
+        result._check_every_split_has_every_class()
+        return result
+
+    def _check_class_sizes(self, needed: int) -> None:
+        counts = np.bincount(self.train.y_encoded, minlength=len(self._classes))
+        for label, count in zip(self._classes.tolist(), counts):
+            if count < needed:
+                splits = "train, val and test" if needed == 3 else "train and test"
+                raise SplitError(
+                    f"class {label!r} has {count} rows but needs at least {needed} "
+                    f"to appear in {splits}; collect more rows or merge it with "
+                    "another class"
+                )
+
+    def _check_every_split_has_every_class(self) -> None:
+        if self._classes is None:
+            return
+        for split in self._splits.values():
+            missing = np.setdiff1d(np.arange(len(self._classes)), split.y_encoded)
+            if len(missing):
+                labels = self._classes[missing].tolist()
+                raise SplitError(
+                    f"the {split.name} split has no rows of class {labels}; use "
+                    "stratify=True or a different seed"
+                )
 
     def _with_splits(self, indices: dict[str, np.ndarray]) -> Self:
         rows = self.train
