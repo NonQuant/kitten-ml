@@ -5,9 +5,18 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from kittenlearn.datasets.split import Split
-from kittenlearn.exceptions import DataError, ShapeError, SplitError
-from kittenlearn.utils.tabular import normalize_missing, numeric_columns
+from kittenlearn.exceptions import (
+    DataError,
+    ShapeError,
+    SplitError,
+    TaskMismatchError,
+)
+from kittenlearn.utils.tabular import is_number, normalize_missing, numeric_columns
 from kittenlearn.utils.validation import _check_target, check_array
+
+TASKS = ("binary", "multiclass", "regression", "unsupervised")
+MAX_INTEGER_CLASSES = 20
+MAX_AMBIGUOUS_FLOAT_VALUES = 10
 
 
 class Dataset:
@@ -49,16 +58,43 @@ class Dataset:
         features = _features(X)
         names = _feature_names(feature_names, X, features.shape[1])
         target = None if y is None else _target(y, len(features))
-        self._task = task
+        self._task = _resolve_task(task, target)
+        self._classes = None
+        y_encoded = None
+        if self._task in ("binary", "multiclass"):
+            self._classes, y_encoded = _encode(target)
+        elif self._task == "regression":
+            target = target.astype(np.float32)
         self._allow_nan = bool(allow_nan)
         self._preprocessing: tuple[Any, ...] = ()
         self._splits = {
-            "train": Split(features, target, feature_names=names, name="train")
+            "train": Split(
+                features,
+                target,
+                y_encoded=y_encoded,
+                feature_names=names,
+                name="train",
+            )
         }
 
     @property
-    def task(self) -> str | None:
+    def task(self) -> str:
         return self._task
+
+    @property
+    def classes_(self) -> np.ndarray:
+        if self._classes is None:
+            raise AttributeError(
+                f"a {self._task} dataset has no classes_; it exists for "
+                "classification only"
+            )
+        return self._classes
+
+    @property
+    def n_outputs(self) -> int:
+        if self._task == "unsupervised":
+            raise TaskMismatchError("an unsupervised dataset has no outputs")
+        return 1 if self._classes is None else len(self._classes)
 
     @property
     def allow_nan(self) -> bool:
@@ -95,6 +131,29 @@ class Dataset:
     @property
     def test(self) -> Split:
         return self._get_split("test")
+
+    def decode(self, indices: ArrayLike) -> np.ndarray:
+        """Map class indices back to the original labels.
+
+        Parameters
+        ----------
+        indices : array-like of int
+            Values in ``0 .. n_outputs - 1``.
+
+        Returns
+        -------
+        ndarray
+            Labels from ``classes_``.
+        """
+        codes = np.asarray(indices)
+        if codes.dtype.kind not in "iu":
+            raise DataError(f"indices must be integers, got dtype {codes.dtype}")
+        if codes.size and (codes.min() < 0 or codes.max() >= len(self.classes_)):
+            raise DataError(
+                f"indices must be in [0, {len(self.classes_)}), got values from "
+                f"{codes.min()} to {codes.max()}"
+            )
+        return self.classes_[codes]
 
     def _get_split(self, name: str) -> Split:
         if not self.is_split:
@@ -167,3 +226,81 @@ def _target(y: ArrayLike, n_samples: int) -> np.ndarray:
             f"and {len(target)}"
         )
     return target
+
+
+def _resolve_task(task: str | None, target: np.ndarray | None) -> str:
+    if task is not None and task not in TASKS:
+        raise ValueError(f"task must be one of {TASKS}, got {task!r}")
+    if target is None:
+        if task not in (None, "unsupervised"):
+            raise TaskMismatchError(f"task={task!r} needs a target y")
+        return "unsupervised"
+    if task == "unsupervised":
+        raise TaskMismatchError("task='unsupervised' takes no y; leave y out")
+    resolved = task or _infer_task(target)
+    _check_task(resolved, target)
+    return resolved
+
+
+def _infer_task(target: np.ndarray) -> str:
+    values = _as_numbers(target)
+    if values.dtype.kind in "OUSb":
+        return _classification_task(values)
+    n_distinct = len(np.unique(values))
+    if values.dtype.kind in "iu":
+        if n_distinct <= MAX_INTEGER_CLASSES:
+            return _classification_task(values)
+        raise TaskMismatchError(
+            f"y holds {n_distinct} distinct integers, which could be class labels "
+            "or a numeric target; pass task='multiclass' or task='regression'"
+        )
+    if n_distinct <= MAX_AMBIGUOUS_FLOAT_VALUES:
+        raise TaskMismatchError(
+            f"y holds only {n_distinct} distinct float values, which could be class "
+            "labels or a numeric target; pass task='binary', 'multiclass' or "
+            "'regression'"
+        )
+    return "regression"
+
+
+def _as_numbers(target: np.ndarray) -> np.ndarray:
+    if target.dtype == object and all(is_number(value) for value in target):
+        return np.array(target.tolist())
+    return target
+
+
+def _classification_task(target: np.ndarray) -> str:
+    return "binary" if len(_encode(target)[0]) == 2 else "multiclass"
+
+
+def _check_task(task: str, target: np.ndarray) -> None:
+    if task == "regression":
+        if _as_numbers(target).dtype.kind not in "iuf":
+            raise TaskMismatchError(
+                f"task='regression' needs a numeric y, got dtype {target.dtype}"
+            )
+        return
+    n_classes = len(_encode(target)[0])
+    if task == "binary" and n_classes != 2:
+        raise TaskMismatchError(
+            f"task='binary' needs exactly 2 classes, got {n_classes}"
+        )
+    if task == "multiclass" and n_classes < 3:
+        raise TaskMismatchError(
+            f"task='multiclass' needs at least 3 classes, got {n_classes}; "
+            "use task='binary' for two"
+        )
+
+
+def _encode(target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    try:
+        classes, codes = np.unique(target, return_inverse=True)
+    except TypeError as error:
+        raise DataError(
+            f"class labels must be of one comparable type: {error}"
+        ) from error
+    if len(classes) < 2:
+        raise DataError(
+            f"y holds a single class {classes.tolist()[0]!r}; need at least 2"
+        )
+    return classes, codes.astype(np.int32).reshape(-1)

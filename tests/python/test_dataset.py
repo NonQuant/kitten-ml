@@ -5,7 +5,7 @@ import kittenlearn as kl
 from kittenlearn.exceptions import DataError, ShapeError, SplitError
 
 X = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]])
-Y = np.array([0.5, 1.5, 2.5, 3.5])
+Y = np.array(["a", "b", "a", "b"])
 
 
 def test_numeric_features_become_float32():
@@ -15,7 +15,7 @@ def test_numeric_features_become_float32():
 
 
 def test_lists_are_accepted():
-    ds = kl.Dataset([[1, 2], [3, 4]], [0.0, 1.0])
+    ds = kl.Dataset([[1, 2], [3, 4]], ["a", "b"])
     assert ds.train.X.shape == (2, 2)
 
 
@@ -40,7 +40,7 @@ def test_feature_names_come_from_data_frame_columns():
 
 
 def test_text_columns_are_kept_as_objects():
-    ds = kl.Dataset([["red", 1.0], ["blue", None]], [0.0, 1.0])
+    ds = kl.Dataset([["red", 1.0], ["blue", None]], ["a", "b"])
     assert ds.train.X.dtype == object
     assert ds.train.X[0, 1] == 1.0
     assert np.isnan(ds.train.X[1, 1])
@@ -48,7 +48,7 @@ def test_text_columns_are_kept_as_objects():
 
 def test_numbers_in_an_object_array_become_float32():
     data = np.array([[1, None], [2, 3.5]], dtype=object)
-    ds = kl.Dataset(data, [0.0, 1.0])
+    ds = kl.Dataset(data, ["a", "b"])
     assert ds.train.X.dtype == np.float32
     assert np.isnan(ds.train.X[0, 1])
 
@@ -81,15 +81,15 @@ def test_editing_the_callers_arrays_does_not_reach_the_dataset():
     features, target = X.astype(np.float32), Y.copy()
     ds = kl.Dataset(features, target)
     features[0, 0] = 100
-    target[0] = 100
+    target[0] = "z"
     assert ds.train.X[0, 0] == 1
-    assert ds.train.y[0] == 0.5
+    assert ds.train.y[0] == "a"
 
 
 @pytest.mark.guard("G10")
 def test_editing_a_callers_object_array_does_not_reach_the_dataset():
     features = np.array([["a", 1.0], ["b", 2.0]], dtype=object)
-    ds = kl.Dataset(features, [0.0, 1.0])
+    ds = kl.Dataset(features, ["a", "b"])
     features[0, 0] = "changed"
     assert ds.train.X[0, 0] == "a"
 
