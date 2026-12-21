@@ -118,6 +118,7 @@ template <class Model>
 nb::class_<Model> bind_neighbors(nb::module_ &m, const char *name) {
   nb::class_<Model> model(m, name);
   model.def(nb::init<Eigen::Index>(), nb::arg("n_neighbors") = 5);
+  model.attr("supports_nan") = true;
   bind_state(model, &to_dict, &from_dict);
   return model;
 }
@@ -126,6 +127,7 @@ nb::class_<Model> bind_tree(nb::module_ &m, const char *name) {
   nb::class_<Model> model(m, name);
   model.def(nb::init<int, int>(), nb::arg("max_depth") = 20,
             nb::arg("min_samples_split") = 2);
+  model.attr("supports_nan") = true;
   bind_state(model, &to_dict, &from_dict);
   return model;
 }
@@ -133,8 +135,10 @@ template <class Model>
 nb::class_<Model> bind_linear(nb::module_ &m, const char *name,
                               float learning_rate) {
   nb::class_<Model> model(m, name);
-  model.def(nb::init<float, int>(), nb::arg("learning_rate") = learning_rate,
-            nb::arg("iterations") = 1000);
+  model.def(nb::init<float, int, float>(),
+            nb::arg("learning_rate") = learning_rate,
+            nb::arg("iterations") = 1000, nb::arg("l2") = 0.0F);
+  model.attr("supports_nan") = false;
   bind_state(model, &to_dict, &from_dict);
   return model;
 }
