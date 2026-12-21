@@ -66,7 +66,7 @@ class PCA(TransformerMixin, Model):
         -------
         ndarray of float32, shape (n_samples, n_components_)
         """
-        return self._core_model.transform(self._predict_input(X))
+        return self._fitted_core().transform(self._predict_input(X))
 
     def fit_transform(self, X: Any, y: Any = None) -> np.ndarray:
         """Fit, then project the rows that were fitted on."""
@@ -80,8 +80,7 @@ class PCA(TransformerMixin, Model):
         -------
         ndarray of float32, shape (n_samples, n_features_in_)
         """
-        self._core_state()
-        return self._core_model.inverse_transform(check_array(Z, name="Z"))
+        return self._fitted_core().inverse_transform(check_array(Z, name="Z"))
 
     @property
     def components_(self) -> np.ndarray:

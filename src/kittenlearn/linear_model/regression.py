@@ -52,7 +52,7 @@ class LinearRegression(RegressorMixin, Model):
         -------
         ndarray of float32, shape (n_samples,)
         """
-        return self._core_model.predict(self._predict_input(X))[:, 0]
+        return self._fitted_core().predict(self._predict_input(X))[:, 0]
 
     @property
     def coef_(self) -> np.ndarray:

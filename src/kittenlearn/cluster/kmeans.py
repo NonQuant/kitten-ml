@@ -75,7 +75,7 @@ class KMeans(ClusterMixin, Model):
         -------
         ndarray of int32, shape (n_samples,)
         """
-        return self._core_model.predict(self._predict_input(X))
+        return self._fitted_core().predict(self._predict_input(X))
 
     @property
     def cluster_centers_(self) -> np.ndarray:

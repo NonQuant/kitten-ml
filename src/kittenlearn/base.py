@@ -314,9 +314,12 @@ class Model(BaseEstimator):
             ) from error
         self._core_model = core
 
-    def _core_state(self) -> dict[str, Any]:
+    def _fitted_core(self) -> Any:
         check_is_fitted(self)
-        return self._core_model.get_state()
+        return self._core_model
+
+    def _core_state(self) -> dict[str, Any]:
+        return self._fitted_core().get_state()
 
     def save(self, path: str | os.PathLike[str]) -> None:
         """Write the fitted model, with its preprocessing, to ``path``.

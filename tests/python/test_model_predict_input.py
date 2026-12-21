@@ -4,6 +4,8 @@ import pytest
 from doubles import MeanRegressor, NearestMeanClassifier
 
 from kittenlearn import Dataset
+from kittenlearn.cluster import KMeans
+from kittenlearn.decomposition import PCA
 from kittenlearn.exceptions import (
     DataError,
     FeatureMismatchError,
@@ -11,7 +13,10 @@ from kittenlearn.exceptions import (
     NotFittedError,
     ShapeError,
 )
+from kittenlearn.linear_model import LinearRegression, LogisticRegression
+from kittenlearn.neighbors import KNeighborsClassifier
 from kittenlearn.preprocessing import OneHotEncoder, SimpleImputer, StandardScaler
+from kittenlearn.tree import DecisionTreeRegressor
 
 RNG = np.random.default_rng(2)
 FRAME = pd.DataFrame(
@@ -95,3 +100,23 @@ def test_predict_passes_missing_values_to_a_model_fitted_with_allow_nan():
     ds = Dataset(features, np.arange(10.0), task="regression", allow_nan=True)
     model = MeanRegressor().fit(ds)
     assert model.predict(features).shape == (10,)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        LinearRegression(),
+        LogisticRegression(),
+        KNeighborsClassifier(),
+        DecisionTreeRegressor(),
+        KMeans(),
+    ],
+)
+def test_core_backed_models_raise_not_fitted_before_fit(model):
+    with pytest.raises(NotFittedError, match="call fit first"):
+        model.predict(np.ones((2, 3)))
+
+
+def test_pca_raises_not_fitted_before_fit():
+    with pytest.raises(NotFittedError):
+        PCA().inverse_transform(np.ones((2, 3)))

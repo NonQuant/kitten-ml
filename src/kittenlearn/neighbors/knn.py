@@ -53,7 +53,8 @@ class KNeighborsClassifier(ClassifierMixin, Model):
         -------
         ndarray of shape (n_samples,), holding values of ``classes_``
         """
-        return self.classes_[self._core_model.predict(self._predict_input(X))]
+        codes = self._fitted_core().predict(self._predict_input(X))
+        return self.classes_[codes]
 
     def predict_proba(self, X: Any) -> np.ndarray:
         """Return the share of neighbours in each class, in ``classes_`` order.
@@ -62,7 +63,7 @@ class KNeighborsClassifier(ClassifierMixin, Model):
         -------
         ndarray of float32, shape (n_samples, n_classes)
         """
-        return self._core_model.predict_proba(self._predict_input(X))
+        return self._fitted_core().predict_proba(self._predict_input(X))
 
     def _make_core(self) -> Any:
         check_number("n_neighbors", self.n_neighbors, integer=True, positive=True)
@@ -118,7 +119,7 @@ class KNeighborsRegressor(RegressorMixin, Model):
         -------
         ndarray of float32, shape (n_samples,)
         """
-        return self._core_model.predict(self._predict_input(X))[:, 0]
+        return self._fitted_core().predict(self._predict_input(X))[:, 0]
 
     def _make_core(self) -> Any:
         check_number("n_neighbors", self.n_neighbors, integer=True, positive=True)

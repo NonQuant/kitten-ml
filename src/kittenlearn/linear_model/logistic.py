@@ -67,7 +67,8 @@ class LogisticRegression(ClassifierMixin, Model):
         -------
         ndarray of shape (n_samples,), holding values of ``classes_``
         """
-        return self.classes_[self._core_model.predict(self._predict_input(X))]
+        codes = self._fitted_core().predict(self._predict_input(X))
+        return self.classes_[codes]
 
     def predict_proba(self, X: Any) -> np.ndarray:
         """Predict class probabilities, one column per class in ``classes_``.
@@ -76,7 +77,7 @@ class LogisticRegression(ClassifierMixin, Model):
         -------
         ndarray of float32, shape (n_samples, n_classes)
         """
-        return self._core_model.predict_proba(self._predict_input(X))
+        return self._fitted_core().predict_proba(self._predict_input(X))
 
     @property
     def coef_(self) -> np.ndarray:
