@@ -231,3 +231,17 @@ TEST_CASE("Trees fitted without missing values split as before",
   nan_row << std::numeric_limits<double>::quiet_NaN(), 0;
   REQUIRE(std::isfinite(tree.predict(nan_row)(0, 0)));
 }
+TEST_CASE("Trees keep at least min_samples_leaf rows in every leaf",
+          "[classical][tree]") {
+  MatRM<double> X(6, 1), y(6, 1);
+  X << 0, 1, 2, 3, 4, 5;
+  y << 0, 10, 10, 10, 10, 10;
+  classical::DecisionTreeRegressor<double> free_tree(1), leafy(1, 2, 2);
+  REQUIRE(free_tree.fit(X, y).state().nodes[0].threshold == 0.5);
+  // A leaf holding only the first row is now too small.
+  REQUIRE(leafy.fit(X, y).state().nodes[0].threshold == 1.5);
+  classical::DecisionTreeRegressor<double> unsplittable(5, 2, 4);
+  REQUIRE(unsplittable.fit(X, y).state().nodes.size() == 1);
+  REQUIRE_THROWS_AS(classical::DecisionTreeRegressor<double>(5, 2, 0),
+                    std::invalid_argument);
+}

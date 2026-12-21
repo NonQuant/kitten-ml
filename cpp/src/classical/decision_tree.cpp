@@ -67,9 +67,11 @@ template <class T> void TreeEngine<T>::set_state(State s) {
   state_ = std::move(s);
 }
 template <class T>
-TreeEngine<T>::TreeEngine(int max_depth, int min_samples_split)
-    : max_depth_(max_depth), min_split_(min_samples_split) {
-  if (max_depth < 0 || min_samples_split < 2)
+TreeEngine<T>::TreeEngine(int max_depth, int min_samples_split,
+                          int min_samples_leaf)
+    : max_depth_(max_depth), min_split_(min_samples_split),
+      min_leaf_(min_samples_leaf) {
+  if (max_depth < 0 || min_samples_split < 2 || min_samples_leaf < 1)
     throw std::invalid_argument("invalid tree stopping parameters");
 }
 template <class T> void TreeEngine<T>::fit_data(Input X, Input y) {
@@ -124,7 +126,8 @@ TreeEngine<T>::best_split(Input X, Input y,
          right = prefix_errors<T>(y, sorted, true);
     const double parent =
         sorted.size() == rows.size() ? all_rows_error : left.back();
-    for (std::size_t i = 1; i < sorted.size(); ++i) {
+    const auto leaf = static_cast<std::size_t>(min_leaf_);
+    for (std::size_t i = leaf; i + leaf <= sorted.size(); ++i) {
       T lower = X(sorted[i - 1], feature), upper = X(sorted[i], feature);
       if (lower == upper)
         continue;

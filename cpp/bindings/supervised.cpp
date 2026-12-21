@@ -125,8 +125,8 @@ nb::class_<Model> bind_neighbors(nb::module_ &m, const char *name) {
 template <class Model>
 nb::class_<Model> bind_tree(nb::module_ &m, const char *name) {
   nb::class_<Model> model(m, name);
-  model.def(nb::init<int, int>(), nb::arg("max_depth") = 20,
-            nb::arg("min_samples_split") = 2);
+  model.def(nb::init<int, int, int>(), nb::arg("max_depth") = 20,
+            nb::arg("min_samples_split") = 2, nb::arg("min_samples_leaf") = 1);
   model.attr("supports_nan") = true;
   bind_state(model, &to_dict, &from_dict);
   return model;
