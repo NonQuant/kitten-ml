@@ -14,6 +14,7 @@ from kittenlearn.datasets import Dataset, Split
 from kittenlearn.exceptions import (
     DataError,
     DataLeakageError,
+    DivergenceError,
     FeatureMismatchError,
     NaNError,
     NaNNotSupportedError,
@@ -289,6 +290,26 @@ class Model(BaseEstimator):
                 f"{column!r}); fill them with SimpleImputer, or use a model that "
                 "supports them, such as a decision tree or nearest neighbours"
             )
+
+    def _make_core(self) -> Any:
+        raise NotImplementedError
+
+    def _fit_core(self, *arrays: np.ndarray) -> None:
+        core = self._make_core()
+        try:
+            core.fit(*arrays)
+        except RuntimeError as error:
+            if "diverged" not in str(error):
+                raise
+            raise DivergenceError(
+                f"{type(self).__name__} diverged during training; lower "
+                "learning_rate or standardise the features with StandardScaler"
+            ) from error
+        self._core_model = core
+
+    def _core_state(self) -> dict[str, Any]:
+        check_is_fitted(self)
+        return self._core_model.get_state()
 
     def save(self, path: str | os.PathLike[str]) -> None:
         """Write the fitted model, with its preprocessing, to ``path``.

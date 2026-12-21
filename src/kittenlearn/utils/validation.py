@@ -88,6 +88,36 @@ def check_X_y(
     return features, target.copy() if copy else target
 
 
+def check_number(
+    name: str,
+    value: object,
+    *,
+    integer: bool = False,
+    minimum: float | None = None,
+    positive: bool = False,
+) -> None:
+    """Require a finite real (or integer) parameter within bounds.
+
+    Raises
+    ------
+    ValueError
+        Naming the parameter, the value received and what was expected.
+    """
+    kinds = (int, np.integer) if integer else (int, float, np.integer, np.floating)
+    valid = isinstance(value, kinds) and not isinstance(value, bool)
+    valid = valid and bool(np.isfinite(value))
+    if valid and positive:
+        valid = value > 0
+    if valid and minimum is not None:
+        valid = value >= minimum
+    if not valid:
+        kind = "an integer" if integer else "a number"
+        bound = " > 0" if positive else ""
+        if minimum is not None:
+            bound += f" >= {minimum}"
+        raise ValueError(f"{name} must be {kind}{bound}, got {value!r}")
+
+
 def check_is_fitted(estimator: object) -> None:
     """Require that ``fit`` has set at least one attribute ending in ``_``.
 
