@@ -3,7 +3,7 @@ from typing import Any, Self
 import numpy as np
 
 from kittenlearn import _core
-from kittenlearn.base import ClassifierMixin, Model
+from kittenlearn.base import ClassifierMixin, Model, RegressorMixin
 from kittenlearn.utils.validation import check_number
 
 
@@ -76,3 +76,50 @@ def _check_enough_rows(n_neighbors: int, n_rows: int) -> None:
             f"n_neighbors={n_neighbors} is more than the {n_rows} training rows; "
             "lower n_neighbors"
         )
+
+
+class KNeighborsRegressor(RegressorMixin, Model):
+    """Predict the mean target of the nearest training rows.
+
+    Distances and missing values are handled as in ``KNeighborsClassifier``.
+
+    Parameters
+    ----------
+    n_neighbors : int, default=5
+
+    Attributes
+    ----------
+    n_features_in_ : int
+    feature_names_in_ : ndarray of str
+    """
+
+    supports_nan = True
+
+    def __init__(self, n_neighbors: int = 5) -> None:
+        self.n_neighbors = n_neighbors
+
+    def fit(self, X: Any, y: Any = None) -> Self:
+        """Store the training split of a Dataset, or ``(X, y)``.
+
+        Raises
+        ------
+        ValueError
+            If there are fewer training rows than ``n_neighbors``.
+        """
+        data = self._fit_input(X, y)
+        _check_enough_rows(self.n_neighbors, len(data.X))
+        self._fit_core(data.X, data.y.reshape(-1, 1))
+        return self
+
+    def predict(self, X: Any) -> np.ndarray:
+        """Predict targets for raw rows (preprocessed as at fit) or a Split.
+
+        Returns
+        -------
+        ndarray of float32, shape (n_samples,)
+        """
+        return self._core_model.predict(self._predict_input(X))[:, 0]
+
+    def _make_core(self) -> Any:
+        check_number("n_neighbors", self.n_neighbors, integer=True, positive=True)
+        return _core.KNNRegressor(self.n_neighbors)
