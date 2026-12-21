@@ -80,7 +80,6 @@ if(KITTENLEARN_BUILD_TESTS)
     tests/core/test_sampling.cpp
     tests/datasets/test_generators.cpp
     tests/core/test_tensor.cpp
-    tests/preprocessing/test_standard_scaler.cpp
     tests/preprocessing/test_statistics.cpp
     tests/metrics/test_metrics.cpp)
   target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain Threads::Threads)

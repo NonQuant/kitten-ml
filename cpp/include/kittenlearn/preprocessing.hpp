@@ -1,3 +1,3 @@
 #pragma once
 
-#include <kittenlearn/preprocessing/standard_scaler.hpp>
+#include <kittenlearn/preprocessing/statistics.hpp>
