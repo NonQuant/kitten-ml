@@ -26,10 +26,12 @@ add_library(Eigen3::Eigen INTERFACE IMPORTED)
 target_include_directories(Eigen3::Eigen INTERFACE ${eigen_SOURCE_DIR})
 
 add_library(kittenlearn_core STATIC cpp/src/core/storage.cpp
+  cpp/src/core/sampling.cpp
   cpp/src/kernels/cpu/elementwise.cpp cpp/src/autograd/tensor.cpp
   cpp/src/classical/knn.cpp cpp/src/classical/decision_tree.cpp
   cpp/src/classical/linear_models.cpp cpp/src/classical/kmeans.cpp
-  cpp/src/classical/pca.cpp)
+  cpp/src/classical/pca.cpp cpp/src/preprocessing/statistics.cpp
+  cpp/src/datasets/generators.cpp)
 set_target_properties(kittenlearn_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(kittenlearn_core PRIVATE ${KITTENLEARN_WARNINGS})
 target_include_directories(kittenlearn_core PUBLIC ${PROJECT_SOURCE_DIR}/cpp/include)
@@ -37,18 +39,6 @@ target_link_libraries(kittenlearn_core PUBLIC Eigen3::Eigen)
 
 add_library(kittenlearn INTERFACE)
 target_link_libraries(kittenlearn INTERFACE kittenlearn_core)
-
-if(NOT KITTENLEARN_BUILD_PYTHON)
-  # Neural-network demo
-  add_executable(demo src/main.cpp)
-  target_link_libraries(demo PRIVATE kittenlearn)
-
-  # Classical ML examples
-  foreach(example IN ITEMS knn kmeans pca decision_tree linear_regression logistic_regression)
-    add_executable(${example}_demo examples/classical/${example}.cpp)
-    target_link_libraries(${example}_demo PRIVATE kittenlearn)
-  endforeach()
-endif()
 
 if(KITTENLEARN_BUILD_PYTHON)
   find_package(Python 3.11 REQUIRED COMPONENTS Interpreter Development.Module)
@@ -61,7 +51,7 @@ if(KITTENLEARN_BUILD_PYTHON)
   nanobind_add_module(_core NB_STATIC cpp/bindings/module.cpp
     cpp/bindings/tensor.cpp cpp/bindings/ops.cpp cpp/bindings/autograd.cpp
     cpp/bindings/supervised.cpp cpp/bindings/unsupervised.cpp
-    cpp/bindings/errors.cpp)
+    cpp/bindings/errors.cpp cpp/bindings/data.cpp)
   target_link_libraries(_core PRIVATE kittenlearn_core)
   target_compile_definitions(_core PRIVATE
     KITTENLEARN_VERSION="${SKBUILD_PROJECT_VERSION_FULL}")
@@ -78,8 +68,7 @@ if(KITTENLEARN_BUILD_TESTS)
   find_package(Threads REQUIRED)
 
   enable_testing()
-  add_executable(tests tests/test_basic.cpp tests/test_data_loader.cpp
-                       tests/test_namespace.cpp
+  add_executable(tests tests/test_basic.cpp
                        tests/test_gradients.cpp tests/test_nn.cpp
                        tests/classical/test_knn.cpp
                        tests/classical/test_estimators.cpp
@@ -88,10 +77,11 @@ if(KITTENLEARN_BUILD_TESTS)
                        tests/classical/test_pca.cpp)
   target_sources(tests PRIVATE
     tests/core/test_storage.cpp
+    tests/core/test_sampling.cpp
+    tests/datasets/test_generators.cpp
     tests/core/test_tensor.cpp
-    tests/data/test_csv.cpp
-    tests/data/test_split.cpp
     tests/preprocessing/test_standard_scaler.cpp
+    tests/preprocessing/test_statistics.cpp
     tests/metrics/test_metrics.cpp)
   target_link_libraries(tests PRIVATE kittenlearn Catch2::Catch2WithMain Threads::Threads)
   target_compile_options(tests PRIVATE ${KITTENLEARN_WARNINGS})
