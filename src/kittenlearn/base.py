@@ -2,7 +2,19 @@
 
 import copy
 import inspect
+from dataclasses import dataclass
 from typing import Any, Self
+
+import numpy as np
+
+from kittenlearn.datasets import Dataset, Split
+from kittenlearn.exceptions import (
+    DataError,
+    NaNError,
+    NaNNotSupportedError,
+    SplitError,
+    TaskMismatchError,
+)
 
 
 class BaseEstimator:
@@ -123,3 +135,131 @@ class ClusterMixin:
     def fit_predict(self, X: Any, y: Any = None) -> Any:
         """Fit on ``X`` and return the cluster label of each row."""
         return self.fit(X, y).labels_
+
+
+@dataclass(frozen=True)
+class TrainingData:
+    """What a model trains on, resolved from a ``Dataset`` or ``(X, y)``."""
+
+    X: np.ndarray
+    y: np.ndarray | None
+    val: Split | None
+    task: str
+
+
+class Model(BaseEstimator):
+    """Input handling shared by every model.
+
+    ``fit`` takes a ``Dataset`` or array-likes ``(X, y)``. A model trains on the
+    training split only; a model that sets ``_uses_val`` also receives the
+    validation split. The test split is never read.
+    """
+
+    supports_nan = False
+    _uses_val = False
+
+    def _fit_input(self, X: Any, y: Any = None) -> TrainingData:
+        dataset = self._as_dataset(X, y)
+        self._check_task(dataset.task)
+        train = dataset.train
+        features = self._training_features(train, dataset.allow_nan)
+        val = None
+        if self._uses_val and _has_val(dataset):
+            val = dataset.val
+            self._training_features(val, dataset.allow_nan)
+        self.n_features_in_ = features.shape[1]
+        self.feature_names_in_ = np.array(train.feature_names, dtype=object)
+        self.preprocessing_ = dataset.preprocessing
+        if _kind(self) == "classifier":
+            self.classes_ = dataset.classes_
+        self._allow_nan = dataset.allow_nan
+        self._train_fingerprint = train.fingerprint
+        targets = None if self._is_unsupervised() else train.y_encoded
+        return TrainingData(features, targets, val, dataset.task)
+
+    def _as_dataset(self, X: Any, y: Any) -> Dataset:
+        if isinstance(X, Dataset):
+            if y is not None:
+                raise DataError(
+                    "y must be None when X is a Dataset, which holds its own target"
+                )
+            return X
+        if isinstance(X, Split):
+            raise DataError(
+                f"fit takes the Dataset, not its {X.name} split, so that the model "
+                f"keeps the preprocessing; call {type(self).__name__}().fit(ds)"
+            )
+        if self._is_unsupervised():
+            return Dataset(X)
+        if y is None:
+            raise DataError(
+                f"{type(self).__name__}.fit needs y with X, or a Dataset holding both"
+            )
+        return Dataset(X, y, task=self._raw_task(y))
+
+    def _raw_task(self, y: Any) -> str:
+        if _kind(self) == "regressor":
+            return "regression"
+        try:
+            n_classes = len(np.unique(np.asarray(y)))
+        except TypeError:
+            n_classes = 0  # Dataset reports labels of mixed types.
+        return "binary" if n_classes == 2 else "multiclass"
+
+    def _check_task(self, task: str) -> None:
+        kind = _kind(self)
+        expected = {
+            "classifier": ("binary", "multiclass"),
+            "regressor": ("regression",),
+        }.get(kind)
+        if expected is None or task in expected:
+            return
+        other = "regressor" if kind == "classifier" else "classifier"
+        raise TaskMismatchError(
+            f"{type(self).__name__} is a {kind} but the dataset task is {task!r}; "
+            f"use a {other}, or build the Dataset with the right task="
+        )
+
+    def _training_features(self, split: Split, allow_nan: bool) -> np.ndarray:
+        if split.X.dtype == object:
+            raise DataError(
+                f"the {split.name} split has text columns; encode them with "
+                "ds.preprocess(OneHotEncoder())"
+            )
+        self._check_nan(split.X, split.feature_names, allow_nan)
+        return split.X
+
+    def _check_nan(
+        self, X: np.ndarray, names: tuple[str, ...], allow_nan: bool
+    ) -> None:
+        missing = np.flatnonzero(np.isnan(X).any(axis=0))
+        if not len(missing):
+            return
+        column = names[missing[0]]
+        if not allow_nan:
+            raise NaNError(
+                f"column {column!r} has missing values; fill them with "
+                "SimpleImputer in ds.preprocess(...), or build the Dataset with "
+                "allow_nan=True for a model that supports them"
+            )
+        if not self.supports_nan:
+            raise NaNNotSupportedError(
+                f"{type(self).__name__} cannot handle missing values (column "
+                f"{column!r}); fill them with SimpleImputer, or use a model that "
+                "supports them, such as a decision tree or nearest neighbours"
+            )
+
+    def _is_unsupervised(self) -> bool:
+        return _kind(self) not in ("classifier", "regressor")
+
+
+def _kind(model: Model) -> str | None:
+    return getattr(model, "_estimator_type", None)
+
+
+def _has_val(dataset: Dataset) -> bool:
+    try:
+        dataset.val
+    except SplitError:
+        return False
+    return True
