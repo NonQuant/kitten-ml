@@ -30,9 +30,13 @@ class NearestMeanClassifier(ClassifierMixin, Model):
         return self
 
     def predict(self, X):
+        return self.classes_[self.predict_proba(X).argmax(axis=1)]
+
+    def predict_proba(self, X):
         features = self._predict_input(X)
         distances = ((features[:, None, :] - self.means_[None]) ** 2).sum(axis=2)
-        return self.classes_[distances.argmin(axis=1)]
+        weights = np.exp(-(distances - distances.min(axis=1, keepdims=True)))
+        return weights / weights.sum(axis=1, keepdims=True)
 
 
 class ValWatcher(RegressorMixin, Model):

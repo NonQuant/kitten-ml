@@ -2,6 +2,8 @@
 
 import copy
 import inspect
+import warnings
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Self
 
@@ -10,12 +12,26 @@ import numpy as np
 from kittenlearn.datasets import Dataset, Split
 from kittenlearn.exceptions import (
     DataError,
+    DataLeakageError,
     FeatureMismatchError,
     NaNError,
     NaNNotSupportedError,
+    RepeatedTestEvaluationWarning,
     ShapeError,
     SplitError,
     TaskMismatchError,
+)
+from kittenlearn.metrics import (
+    Report,
+    accuracy_score,
+    f1_score,
+    mean_absolute_error,
+    mean_squared_error,
+    precision_score,
+    r2_score,
+    recall_score,
+    roc_auc_score,
+    root_mean_squared_error,
 )
 from kittenlearn.utils.tabular import as_table
 from kittenlearn.utils.validation import check_array, check_is_fitted
@@ -116,11 +132,19 @@ class ClassifierMixin:
 
     _estimator_type = "classifier"
 
+    def score(self, X: Any, y: Any) -> float:
+        """Return the accuracy of ``predict(X)``, for scikit-learn interop."""
+        return accuracy_score(y, self.predict(X))
+
 
 class RegressorMixin:
     """Marks a model that predicts numeric targets."""
 
     _estimator_type = "regressor"
+
+    def score(self, X: Any, y: Any) -> float:
+        """Return the R² of ``predict(X)``, for scikit-learn interop."""
+        return r2_score(y, self.predict(X))
 
 
 class TransformerMixin:
@@ -178,6 +202,7 @@ class Model(BaseEstimator):
             self.classes_ = dataset.classes_
         self._allow_nan = dataset.allow_nan
         self._train_fingerprint = train.fingerprint
+        self._test_evaluations: dict[str, int] = {}
         targets = None if self._is_unsupervised() else train.y_encoded
         return TrainingData(features, targets, val, dataset.task)
 
@@ -253,6 +278,105 @@ class Model(BaseEstimator):
                 "supports them, such as a decision tree or nearest neighbours"
             )
 
+    def evaluate(
+        self,
+        split: Split,
+        metrics: Sequence[str] | None = None,
+        *,
+        allow_train_data: bool = False,
+    ) -> Report:
+        """Score the model on a split with the default metrics of its task.
+
+        Binary classification reports accuracy, precision, recall, F1 and ROC
+        AUC with ``classes_[1]`` as the positive class; multiclass reports
+        accuracy, macro-averaged precision, recall and F1, and one-vs-rest
+        ROC AUC; regression reports MSE, RMSE, MAE and R².
+
+        Parameters
+        ----------
+        split : Split
+            Usually ``ds.val`` or ``ds.test``.
+        metrics : sequence of str, default=None
+            Names to report instead of the defaults, from ``accuracy``,
+            ``precision``, ``recall``, ``f1``, ``roc_auc``, ``mse``, ``rmse``,
+            ``mae`` and ``r2``.
+        allow_train_data : bool, default=False
+            Allow evaluating on the rows the model was trained on.
+
+        Returns
+        -------
+        Report
+
+        Raises
+        ------
+        DataLeakageError
+            If ``split`` holds the training rows and ``allow_train_data`` is
+            not set.
+
+        Warns
+        -----
+        RepeatedTestEvaluationWarning
+            From the second evaluation on the same test split.
+        """
+        return self._evaluate(split, metrics, allow_train_data, stacklevel=3)
+
+    def _evaluate(
+        self,
+        split: Split,
+        metrics: Sequence[str] | None,
+        allow_train_data: bool,
+        stacklevel: int,
+    ) -> Report:
+        check_is_fitted(self)
+        task = self._evaluation_task()
+        names = list(metrics) if metrics is not None else DEFAULT_METRICS[task]
+        scorers = [_scorer(name, task) for name in names]
+        self._check_evaluation_split(split, allow_train_data, stacklevel + 1)
+        outputs = _Outputs(self, split)
+        values = {name: scorer(outputs) for name, scorer in zip(names, scorers)}
+        return Report({type(self).__name__: values})
+
+    def _evaluation_task(self) -> str:
+        if _kind(self) == "regressor":
+            return "regression"
+        if _kind(self) == "classifier":
+            return "binary" if len(self.classes_) == 2 else "multiclass"
+        raise TaskMismatchError(
+            f"{type(self).__name__} has no target to evaluate against; evaluate "
+            "takes classifiers and regressors"
+        )
+
+    def _check_evaluation_split(
+        self, split: Any, allow_train_data: bool, stacklevel: int
+    ) -> None:
+        if isinstance(split, Dataset):
+            raise DataError(
+                "evaluate takes one split, not a whole Dataset; pass ds.val or ds.test"
+            )
+        if not isinstance(split, Split):
+            raise TypeError(
+                f"evaluate takes a Split such as ds.val, got {type(split).__name__}; "
+                "use score(X, y) for arrays"
+            )
+        if split.fingerprint == self._train_fingerprint and not allow_train_data:
+            raise DataLeakageError(
+                f"{type(self).__name__} was trained on these rows, so scores on them "
+                "say nothing about new data; evaluate on ds.val or ds.test, or pass "
+                "allow_train_data=True"
+            )
+        if split.name != "test":
+            return
+        count = self._test_evaluations.get(split.fingerprint, 0) + 1
+        self._test_evaluations[split.fingerprint] = count
+        if count > 1:
+            warnings.warn(
+                f"this is evaluation {count} of {type(self).__name__} on the same "
+                "test split; choosing models by test score overfits the test set, so "
+                "compare them on ds.val and keep test for the final check",
+                RepeatedTestEvaluationWarning,
+                stacklevel=stacklevel,
+            )
+
     def _predict_input(self, X: Any) -> np.ndarray:
         check_is_fitted(self)
         if isinstance(X, Dataset):
@@ -317,3 +441,74 @@ def _has_val(dataset: Dataset) -> bool:
     except SplitError:
         return False
     return True
+
+
+class _Outputs:
+    """Predictions for one split, computed once and only when a metric asks."""
+
+    def __init__(self, model: Model, split: Split) -> None:
+        self.model, self.split = model, split
+        self.y = split.y
+        self._predicted: np.ndarray | None = None
+        self._probabilities: np.ndarray | None = None
+
+    @property
+    def predicted(self) -> np.ndarray:
+        if self._predicted is None:
+            self._predicted = self.model.predict(self.split)
+        return self._predicted
+
+    @property
+    def probabilities(self) -> np.ndarray:
+        if self._probabilities is None:
+            self._probabilities = self.model.predict_proba(self.split)
+        return self._probabilities
+
+
+Scorer = Callable[[_Outputs], float]
+
+CLASSIFICATION_METRICS = ("accuracy", "precision", "recall", "f1", "roc_auc")
+REGRESSION_METRICS = ("mse", "rmse", "mae", "r2")
+DEFAULT_METRICS = {
+    "binary": list(CLASSIFICATION_METRICS),
+    "multiclass": list(CLASSIFICATION_METRICS),
+    "regression": list(REGRESSION_METRICS),
+}
+
+
+def _scorer(name: str, task: str) -> Scorer:
+    if name in REGRESSION_METRICS and task == "regression":
+        function = {
+            "mse": mean_squared_error,
+            "rmse": root_mean_squared_error,
+            "mae": mean_absolute_error,
+            "r2": r2_score,
+        }[name]
+        return lambda out: function(out.y, out.predicted)
+    if name in CLASSIFICATION_METRICS and task != "regression":
+        return _classification_scorer(name, task == "binary")
+    known = CLASSIFICATION_METRICS + REGRESSION_METRICS
+    if name not in known:
+        raise ValueError(f"unknown metric {name!r}; choose from {list(known)}")
+    raise TaskMismatchError(f"metric {name!r} does not apply to a {task} model")
+
+
+def _classification_scorer(name: str, binary: bool) -> Scorer:
+    if name == "accuracy":
+        return lambda out: accuracy_score(out.y, out.predicted)
+    if name == "roc_auc":
+        if binary:
+            return lambda out: roc_auc_score(
+                out.y, out.probabilities[:, 1], labels=out.model.classes_
+            )
+        return lambda out: roc_auc_score(
+            out.y, out.probabilities, multi_class="ovr", labels=out.model.classes_
+        )
+    function = {"precision": precision_score, "recall": recall_score}.get(
+        name, f1_score
+    )
+    if binary:
+        return lambda out: function(
+            out.y, out.predicted, pos_label=out.model.classes_[1]
+        )
+    return lambda out: function(out.y, out.predicted, average="macro")
