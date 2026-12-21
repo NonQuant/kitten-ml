@@ -67,3 +67,13 @@ TEST_CASE(
   model.fit(X);
   REQUIRE(model.explained_variance_ratio()(0) == Catch::Approx(1));
 }
+TEST_CASE("PCA inverse transform reconstructs data within the kept components",
+          "[classical][pca]") {
+  kittenlearn::MatRM<double> X(4, 2);
+  X << 1, 2, 2, 4, 3, 6, 4, 8;
+  kittenlearn::classical::PCA<double> full(2), line(1);
+  REQUIRE(full.fit(X).inverse_transform(full.transform(X)).isApprox(X, 1e-12));
+  // The points lie on a line, so one component already reconstructs them.
+  REQUIRE(line.fit(X).inverse_transform(line.transform(X)).isApprox(X, 1e-12));
+  REQUIRE_THROWS_AS(line.inverse_transform(X), std::invalid_argument);
+}

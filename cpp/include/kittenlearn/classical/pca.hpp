@@ -13,6 +13,7 @@ public:
   explicit PCA(Eigen::Index n_components);
   PCA &fit(Input X);
   MatRM<T> transform(Input X) const;
+  MatRM<T> inverse_transform(Input Z) const;
   MatRM<T> fit_transform(Input X);
   const MatRM<T> &components() const { return state().components; }
   const MatRM<double> &explained_variance() const {
