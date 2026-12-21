@@ -17,6 +17,9 @@ class MeanRegressor(RegressorMixin, Model):
         self.trained_rows_ = len(data.X)
         return self
 
+    def predict(self, X):
+        return np.full(len(self._predict_input(X)), self.mean_, dtype=np.float32)
+
 
 class NearestMeanClassifier(ClassifierMixin, Model):
     def fit(self, X, y=None):
@@ -25,6 +28,11 @@ class NearestMeanClassifier(ClassifierMixin, Model):
             [data.X[data.y == k].mean(axis=0) for k in range(len(self.classes_))]
         )
         return self
+
+    def predict(self, X):
+        features = self._predict_input(X)
+        distances = ((features[:, None, :] - self.means_[None]) ** 2).sum(axis=2)
+        return self.classes_[distances.argmin(axis=1)]
 
 
 class ValWatcher(RegressorMixin, Model):

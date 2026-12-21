@@ -10,11 +10,15 @@ import numpy as np
 from kittenlearn.datasets import Dataset, Split
 from kittenlearn.exceptions import (
     DataError,
+    FeatureMismatchError,
     NaNError,
     NaNNotSupportedError,
+    ShapeError,
     SplitError,
     TaskMismatchError,
 )
+from kittenlearn.utils.tabular import as_table
+from kittenlearn.utils.validation import check_array, check_is_fitted
 
 
 class BaseEstimator:
@@ -247,6 +251,56 @@ class Model(BaseEstimator):
                 f"{type(self).__name__} cannot handle missing values (column "
                 f"{column!r}); fill them with SimpleImputer, or use a model that "
                 "supports them, such as a decision tree or nearest neighbours"
+            )
+
+    def _predict_input(self, X: Any) -> np.ndarray:
+        check_is_fitted(self)
+        if isinstance(X, Dataset):
+            raise DataError(
+                "predict takes rows, not a whole Dataset; pass one of its splits, "
+                "such as ds.test"
+            )
+        if isinstance(X, Split):
+            features, names, named = X.X, X.feature_names, True
+        else:
+            features, names, named = self._preprocess(X)
+        self._check_columns(features, names, named)
+        if features.dtype == object:
+            raise DataError(
+                "X has text columns; encode them with OneHotEncoder in "
+                "ds.preprocess(...) before fitting"
+            )
+        features = check_array(features)
+        self._check_nan(features, names, self._allow_nan)
+        return features
+
+    def _preprocess(self, X: Any) -> tuple[np.ndarray, tuple[str, ...], bool]:
+        if not self.preprocessing_:
+            columns = getattr(X, "columns", None)
+            table = as_table(X)
+            if columns is None:
+                return table, tuple(f"x{i}" for i in range(table.shape[1])), False
+            return table, tuple(str(column) for column in columns), True
+        values = X
+        for step in self.preprocessing_:
+            values = step.transform(values)
+        names = self.preprocessing_[-1].get_feature_names_out()
+        return values, tuple(str(name) for name in names), True
+
+    def _check_columns(
+        self, features: np.ndarray, names: tuple[str, ...], named: bool
+    ) -> None:
+        if features.ndim != 2 or features.shape[1] != self.n_features_in_:
+            raise ShapeError(
+                f"{type(self).__name__} was fitted on {self.n_features_in_} "
+                f"columns but X has shape {features.shape}"
+            )
+        expected = tuple(self.feature_names_in_)
+        if named and names != expected:
+            order = " in a different order" if set(names) == set(expected) else ""
+            raise FeatureMismatchError(
+                f"X has columns {list(names)}{order}, but {type(self).__name__} "
+                f"was fitted on {list(expected)}"
             )
 
     def _is_unsupervised(self) -> bool:
