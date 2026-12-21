@@ -1,4 +1,6 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <kittenlearn/metrics.hpp>
 #include <limits>
 
@@ -50,5 +52,64 @@ TEST_CASE("Regression metrics match hand-computed and multi-output scores",
   REQUIRE_THROWS_AS(kittenlearn::metrics::r2_score(truth, prediction),
                     std::invalid_argument);
   REQUIRE_THROWS_AS(kittenlearn::metrics::mean_squared_error(truth, prediction),
+                    std::invalid_argument);
+}
+
+TEST_CASE("Per-class precision, recall and F1 match hand-computed counts",
+          "[metrics]") {
+  Eigen::VectorXi truth(6), prediction(6);
+  truth << 0, 0, 1, 1, 2, 2;
+  prediction << 0, 1, 1, 1, 0, 0;
+  const auto scores = kittenlearn::metrics::class_scores(truth, prediction, 4);
+  Eigen::Vector4d precision(1.0 / 3, 2.0 / 3, 0, 0), recall(0.5, 1, 0, 0),
+      f1(0.4, 0.8, 0, 0);
+  Eigen::Vector4i support(2, 2, 2, 0);
+  REQUIRE(scores.precision.isApprox(precision));
+  REQUIRE(scores.recall.isApprox(recall));
+  REQUIRE(scores.f1.isApprox(f1));
+  REQUIRE(scores.support == support);
+  REQUIRE(kittenlearn::metrics::macro_average(scores.recall) == 0.375);
+  prediction(0) = 4;
+  REQUIRE_THROWS_AS(kittenlearn::metrics::class_scores(truth, prediction, 4),
+                    std::invalid_argument);
+}
+
+TEST_CASE("ROC AUC counts ties as one half", "[metrics]") {
+  Eigen::VectorXi positive(4);
+  positive << 0, 0, 1, 1;
+  Eigen::VectorXd score(4);
+  score << 0.1, 0.4, 0.35, 0.8;
+  REQUIRE(kittenlearn::metrics::roc_auc(positive, score) == 0.75);
+  score << 0.5, 0.5, 0.5, 0.5;
+  REQUIRE(kittenlearn::metrics::roc_auc(positive, score) == 0.5);
+  score << 0.1, 0.5, 0.5, 0.9;
+  REQUIRE(kittenlearn::metrics::roc_auc(positive, score) == 0.875);
+  REQUIRE_THROWS_AS(
+      kittenlearn::metrics::roc_auc(Eigen::VectorXi::Zero(4), score),
+      std::invalid_argument);
+}
+
+TEST_CASE("One-vs-rest ROC AUC averages the per-class areas", "[metrics]") {
+  Eigen::VectorXi truth(4);
+  truth << 0, 1, 2, 2;
+  Eigen::MatrixXd scores(4, 3);
+  scores << 0.8, 0.1, 0.1, 0.3, 0.6, 0.1, 0.2, 0.2, 0.6, 0.5, 0.3, 0.2;
+  // Class 0: 1, class 1: 1, class 2: positives 0.6, 0.2 vs 0.1, 0.1 -> 1.
+  REQUIRE(kittenlearn::metrics::roc_auc_ovr(truth, scores) == 1);
+  scores(3, 2) = 0.05;
+  // Class 2 now ranks one positive below both negatives: 2 of 4 pairs.
+  REQUIRE(kittenlearn::metrics::roc_auc_ovr(truth, scores) ==
+          Catch::Approx((1 + 1 + 0.5) / 3.0));
+}
+
+TEST_CASE("MAE and RMSE average over outputs like scikit-learn", "[metrics]") {
+  Eigen::MatrixXd truth(2, 2), prediction(2, 2);
+  truth << 0, 0, 0, 0;
+  prediction << 3, 1, 4, 1;
+  REQUIRE(kittenlearn::metrics::mean_absolute_error(truth, prediction) == 2.25);
+  REQUIRE(kittenlearn::metrics::root_mean_squared_error(truth, prediction) ==
+          Catch::Approx((std::sqrt(12.5) + 1) / 2));
+  REQUIRE_THROWS_AS(kittenlearn::metrics::mean_absolute_error(
+                        truth, Eigen::MatrixXd::Zero(3, 2)),
                     std::invalid_argument);
 }

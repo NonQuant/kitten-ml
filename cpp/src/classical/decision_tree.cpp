@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <kittenlearn/classical/decision_tree.hpp>
 #include <kittenlearn/detail/validation.hpp>
 #include <numeric>
@@ -66,13 +67,18 @@ template <class T> void TreeEngine<T>::set_state(State s) {
   state_ = std::move(s);
 }
 template <class T>
-TreeEngine<T>::TreeEngine(int max_depth, int min_samples_split)
-    : max_depth_(max_depth), min_split_(min_samples_split) {
-  if (max_depth < 0 || min_samples_split < 2)
+TreeEngine<T>::TreeEngine(int max_depth, int min_samples_split,
+                          int min_samples_leaf)
+    : max_depth_(max_depth), min_split_(min_samples_split),
+      min_leaf_(min_samples_leaf) {
+  if (max_depth < 0 || min_samples_split < 2 || min_samples_leaf < 1)
     throw std::invalid_argument("invalid tree stopping parameters");
 }
 template <class T> void TreeEngine<T>::fit_data(Input X, Input y) {
-  detail::validate_supervised(X, y);
+  detail::validate_features_with_nan(X);
+  detail::validate_features(y, "y");
+  if (X.rows() != y.rows())
+    throw std::invalid_argument("X and y must have the same number of samples");
   State s{X.cols(), y.cols(), {}};
   std::vector<Eigen::Index> rows(static_cast<std::size_t>(X.rows()));
   std::iota(rows.begin(), rows.end(), Eigen::Index{0});
@@ -81,19 +87,62 @@ template <class T> void TreeEngine<T>::fit_data(Input X, Input y) {
 }
 template <class T> MatRM<T> TreeEngine<T>::predict_values(Input X) const {
   const auto &s = state();
-  detail::validate_feature_count(X, s.n_features);
+  detail::validate_feature_count(X, s.n_features, true);
   MatRM<T> out(X.rows(), s.n_outputs);
   for (Eigen::Index row = 0; row < X.rows(); ++row) {
     Eigen::Index index = 0;
     while (s.nodes[static_cast<std::size_t>(index)].feature >= 0) {
       const auto &node = s.nodes[static_cast<std::size_t>(index)];
-      index = X(row, node.feature) <= node.threshold ? node.left : node.right;
+      const T value = X(row, node.feature);
+      const bool goes_left =
+          std::isnan(value) ? node.missing_left : value <= node.threshold;
+      index = goes_left ? node.left : node.right;
     }
     const auto &value = s.nodes[static_cast<std::size_t>(index)].value;
     for (Eigen::Index j = 0; j < s.n_outputs; ++j)
       out(row, j) = value[static_cast<std::size_t>(j)];
   }
   return out;
+}
+template <class T>
+typename TreeEngine<T>::Candidate
+TreeEngine<T>::best_split(Input X, Input y,
+                          const std::vector<Eigen::Index> &rows) const {
+  Candidate best;
+  const double all_rows_error = prefix_errors<T>(y, rows, false).back();
+  for (Eigen::Index feature = 0; feature < X.cols(); ++feature) {
+    std::vector<Eigen::Index> sorted;
+    for (auto row : rows)
+      if (!std::isnan(X(row, feature)))
+        sorted.push_back(row);
+    if (sorted.size() < 2)
+      continue;
+    std::stable_sort(sorted.begin(), sorted.end(), [&](auto a, auto b) {
+      return X(a, feature) < X(b, feature);
+    });
+    // Rows missing this feature are left out of the score, so the gain is
+    // measured against the error of the rows that have it.
+    auto left = prefix_errors<T>(y, sorted, false),
+         right = prefix_errors<T>(y, sorted, true);
+    const double parent =
+        sorted.size() == rows.size() ? all_rows_error : left.back();
+    const auto leaf = static_cast<std::size_t>(min_leaf_);
+    for (std::size_t i = leaf; i + leaf <= sorted.size(); ++i) {
+      T lower = X(sorted[i - 1], feature), upper = X(sorted[i], feature);
+      if (lower == upper)
+        continue;
+      double gain = parent - (left[i] + right[sorted.size() - i]);
+      if (gain > best.gain) {
+        best.gain = gain;
+        best.feature = feature;
+        best.threshold = lower / T(2) + upper / T(2);
+        if (best.threshold >= upper)
+          best.threshold = lower;
+        best.missing_left = 2 * i >= sorted.size();
+      }
+    }
+  }
+  return best;
 }
 template <class T>
 Eigen::Index TreeEngine<T>::build(State &s, Input X, Input y,
@@ -112,42 +161,24 @@ Eigen::Index TreeEngine<T>::build(State &s, Input X, Input y,
   s.nodes.push_back(node);
   if (depth >= max_depth_ || rows.size() < static_cast<std::size_t>(min_split_))
     return index;
-  double best = prefix_errors<T>(y, rows, false).back();
-  Eigen::Index best_feature = -1;
-  T threshold = 0;
-  for (Eigen::Index feature = 0; feature < X.cols(); ++feature) {
-    auto sorted = rows;
-    std::stable_sort(sorted.begin(), sorted.end(), [&](auto a, auto b) {
-      return X(a, feature) < X(b, feature);
-    });
-    auto left = prefix_errors<T>(y, sorted, false),
-         right = prefix_errors<T>(y, sorted, true);
-    for (std::size_t i = 1; i < sorted.size(); ++i) {
-      T lower = X(sorted[i - 1], feature), upper = X(sorted[i], feature);
-      if (lower == upper)
-        continue;
-      double error = left[i] + right[sorted.size() - i];
-      if (error < best) {
-        best = error;
-        best_feature = feature;
-        threshold = lower / T(2) + upper / T(2);
-        if (threshold >= upper)
-          threshold = lower;
-      }
-    }
-  }
-  if (best_feature < 0)
+  const auto split = best_split(X, y, rows);
+  if (split.feature < 0)
     return index;
   std::vector<Eigen::Index> left, right;
-  for (auto row : rows)
-    (X(row, best_feature) <= threshold ? left : right).push_back(row);
+  for (auto row : rows) {
+    const T value = X(row, split.feature);
+    const bool goes_left =
+        std::isnan(value) ? split.missing_left : value <= split.threshold;
+    (goes_left ? left : right).push_back(row);
+  }
   auto l = build(s, X, y, left, depth + 1),
        r = build(s, X, y, right, depth + 1);
-  auto &split = s.nodes[static_cast<std::size_t>(index)];
-  split.feature = best_feature;
-  split.threshold = threshold;
-  split.left = l;
-  split.right = r;
+  auto &parent = s.nodes[static_cast<std::size_t>(index)];
+  parent.feature = split.feature;
+  parent.threshold = split.threshold;
+  parent.missing_left = split.missing_left;
+  parent.left = l;
+  parent.right = r;
   return index;
 }
 
@@ -155,7 +186,7 @@ template <class T>
 DecisionTreeClassifier<T> &
 DecisionTreeClassifier<T>::fit(Input X, const Eigen::Ref<const Labels> &y,
                                int n_classes) {
-  detail::validate_features(X);
+  detail::validate_features_with_nan(X);
   detail::validate_labels(X.rows(), y, n_classes);
   MatRM<T> targets = MatRM<T>::Zero(X.rows(), n_classes);
   for (Eigen::Index i = 0; i < X.rows(); ++i)

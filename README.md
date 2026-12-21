@@ -10,18 +10,25 @@ same object to either kind of model. Names follow scikit-learn, so
 expect.
 
 The Python package is not on PyPI yet. What exists today is the C++ engine, its
-bindings and the `Dataset`, and [docs/PLAN.md](docs/PLAN.md) describes the way
-from here to v0.1:
+bindings, the `Dataset`, metrics and the classical models, and
+[docs/PLAN.md](docs/PLAN.md) describes the way from here to v0.1:
 
 ```python
 import kittenlearn as kl
+from kittenlearn.linear_model import LogisticRegression
 from kittenlearn.preprocessing import OneHotEncoder, SimpleImputer, StandardScaler
+from kittenlearn.tree import DecisionTreeClassifier
 
 ds = kl.Dataset.from_csv("heart.csv", target="disease")
 ds = ds.split(test=0.2, val=0.1, seed=42).preprocess(
     SimpleImputer(strategy="median"), OneHotEncoder(), StandardScaler()
 )
 print(ds)
+
+logreg = LogisticRegression().fit(ds)
+tree = DecisionTreeClassifier(max_depth=5).fit(ds)
+print(kl.compare([logreg, tree], ds.val))
+tree.save("heart_tree.kl")
 ```
 
 Install it from a clone with `pip install -e .[dev]` and run the tests with
@@ -34,7 +41,7 @@ Install it from a clone with `pip install -e .[dev]` and run the tests with
 | M0        | C++ engine: autograd, classical estimators, optimizers  | Done        |
 | M1        | Compiled library and Python bindings                    | Done        |
 | M2        | `Dataset` with splitting and preprocessing              | Done        |
-| M3        | Metrics and classical models                            | Not started |
+| M3        | Metrics and classical models                            | Done        |
 | M4        | Neural networks on the same `Dataset`                   | Not started |
 | M5        | Docs, examples and benchmarks                           | Not started |
 | M6        | Wheels and PyPI release                                 | Not started |
@@ -56,7 +63,7 @@ cpp/include/kittenlearn/
 ├── detail/          # internal validation and distance helpers
 ├── metrics/         # classification and regression metrics
 ├── nn/              # layers, losses, and optimizers
-├── preprocessing/   # NaN-aware column statistics, StandardScaler
+├── preprocessing/   # NaN-aware column statistics
 ├── classical.hpp    # classical ML umbrella header
 ├── metrics.hpp      # metrics umbrella header
 ├── nn.hpp           # neural-network umbrella header
@@ -106,12 +113,6 @@ numeric kernels: seeded and stratified split indices, NaN-aware column
 statistics, and the `make_blobs`, `make_moons`, `make_xor` and `make_regression`
 generators in `kittenlearn::datasets`.
 
-### Scaling data
-
-`StandardScaler` uses per-feature population standard deviations. Constant
-training columns use scale 1. `mean()` and `scale()` expose the learned
-statistics; `transform()` never updates them.
-
 ### Evaluation metrics
 
 Accuracy and confusion matrices accept integer label vectors:
@@ -126,7 +127,10 @@ auto confusion = kittenlearn::metrics::confusion_matrix(y_true, y_pred);
 MSE averages squared errors over all samples and output columns. R² computes
 a score for each output column and returns their uniform average; it requires
 at least two samples. Constant targets score 1 for perfect predictions and 0
-otherwise. Negative R² values are valid.
+otherwise. Negative R² values are valid. `class_scores` gives per-class
+precision, recall and F1, `roc_auc` and `roc_auc_ovr` count tied scores as one
+half, and `mean_absolute_error` and `root_mean_squared_error` average over
+outputs like scikit-learn.
 
 ### Prerequisites
 

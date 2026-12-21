@@ -10,7 +10,7 @@ template <class T>
 std::vector<std::vector<Eigen::Index>>
 neighbors(const Eigen::Ref<const MatRM<T>> &X, const MatRM<T> &train,
           Eigen::Index k) {
-  auto distances = detail::squared_euclidean_distances(X, train);
+  auto distances = detail::nan_squared_euclidean_distances(X, train);
   std::vector<std::vector<Eigen::Index>> result(
       static_cast<std::size_t>(X.rows()));
   for (Eigen::Index row = 0; row < X.rows(); ++row) {
@@ -38,14 +38,14 @@ template <class T>
 KNNClassifier<T> &KNNClassifier<T>::fit(Input X,
                                         const Eigen::Ref<const Labels> &y,
                                         int n_classes) {
-  detail::validate_features(X);
+  detail::validate_features_with_nan(X);
   detail::validate_labels(X.rows(), y, n_classes);
   set_state({X, y, n_classes});
   return *this;
 }
 template <class T> MatRM<T> KNNClassifier<T>::predict_proba(Input X) const {
   const auto &s = state();
-  detail::validate_feature_count(X, s.X.cols());
+  detail::validate_feature_count(X, s.X.cols(), true);
   auto indices = neighbors<T>(X, s.X, k_);
   MatRM<T> out = MatRM<T>::Zero(X.rows(), s.n_classes);
   for (Eigen::Index row = 0; row < X.rows(); ++row)
@@ -70,7 +70,7 @@ const typename KNNClassifier<T>::State &KNNClassifier<T>::state() const {
   return *state_;
 }
 template <class T> void KNNClassifier<T>::set_state(State s) {
-  detail::validate_features(s.X);
+  detail::validate_features_with_nan(s.X);
   detail::validate_labels(s.X.rows(), s.y, s.n_classes);
   if (k_ > s.X.rows())
     throw std::invalid_argument("n_neighbors exceeds training samples");
@@ -83,13 +83,16 @@ KNNRegressor<T>::KNNRegressor(Eigen::Index n_neighbors) : k_(n_neighbors) {
     throw std::invalid_argument("n_neighbors must be positive");
 }
 template <class T> KNNRegressor<T> &KNNRegressor<T>::fit(Input X, Input y) {
-  detail::validate_supervised(X, y);
+  detail::validate_features_with_nan(X);
+  detail::validate_features(y, "y");
+  if (X.rows() != y.rows())
+    throw std::invalid_argument("X and y must have the same number of samples");
   set_state({X, y});
   return *this;
 }
 template <class T> MatRM<T> KNNRegressor<T>::predict(Input X) const {
   const auto &s = state();
-  detail::validate_feature_count(X, s.X.cols());
+  detail::validate_feature_count(X, s.X.cols(), true);
   auto indices = neighbors<T>(X, s.X, k_);
   MatRM<T> out = MatRM<T>::Zero(X.rows(), s.y.cols());
   for (Eigen::Index row = 0; row < X.rows(); ++row)
@@ -104,7 +107,10 @@ const typename KNNRegressor<T>::State &KNNRegressor<T>::state() const {
   return *state_;
 }
 template <class T> void KNNRegressor<T>::set_state(State s) {
-  detail::validate_supervised(s.X, s.y);
+  detail::validate_features_with_nan(s.X);
+  detail::validate_features(s.y, "y");
+  if (s.X.rows() != s.y.rows())
+    throw std::invalid_argument("X and y must have the same number of samples");
   if (k_ > s.X.rows())
     throw std::invalid_argument("n_neighbors exceeds training samples");
   state_ = std::move(s);

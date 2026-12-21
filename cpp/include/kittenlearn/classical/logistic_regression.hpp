@@ -8,7 +8,9 @@ public:
     MatRM<T> coef, intercept;
     int n_classes = 0;
   };
-  explicit LogisticRegression(T learning_rate = T(0.1), int iterations = 1000);
+  // l2 adds l2 / 2 * ||coef||^2 to the loss; the intercept is not penalised.
+  explicit LogisticRegression(T learning_rate = T(0.1), int iterations = 1000,
+                              T l2 = T(0));
   LogisticRegression &fit(Input X, const Eigen::Ref<const Labels> &y,
                           int n_classes);
   MatRM<T> predict_proba(Input X) const;
@@ -20,6 +22,7 @@ public:
 private:
   T rate_;
   int iterations_;
+  T l2_;
   std::optional<State> state_;
 };
 extern template class LogisticRegression<float>;

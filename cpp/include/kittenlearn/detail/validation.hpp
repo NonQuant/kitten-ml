@@ -13,10 +13,21 @@ void validate_features(const Eigen::MatrixBase<Derived> &X,
     throw std::invalid_argument(std::string(name) +
                                 " must contain only finite values");
 }
+// Missing values are NaN; infinity is still rejected.
+template <class Derived>
+void validate_features_with_nan(const Eigen::MatrixBase<Derived> &X) {
+  if (X.rows() == 0 || X.cols() == 0)
+    throw std::invalid_argument("X must not be empty");
+  if (X.array().isInf().any())
+    throw std::invalid_argument("X must not contain infinity");
+}
 template <class Derived>
 void validate_feature_count(const Eigen::MatrixBase<Derived> &X,
-                            Eigen::Index expected) {
-  validate_features(X);
+                            Eigen::Index expected, bool allow_nan = false) {
+  if (allow_nan)
+    validate_features_with_nan(X);
+  else
+    validate_features(X);
   if (X.cols() != expected)
     throw std::invalid_argument("X has an unexpected number of features");
 }

@@ -21,9 +21,11 @@ void require_noise(double noise, const char *name) {
                                 " must be finite and non-negative");
 }
 void add_noise(MatRM<double> &X, double noise, Random &rng) {
-  std::normal_distribution<double> distribution(0.0, noise);
+  // A normal distribution needs a positive standard deviation; libstdc++
+  // aborts on zero when its assertions are on.
   if (noise == 0.0)
     return;
+  std::normal_distribution<double> distribution(0.0, noise);
   for (Eigen::Index i = 0; i < X.size(); ++i)
     X.data()[i] += distribution(rng.engine());
 }

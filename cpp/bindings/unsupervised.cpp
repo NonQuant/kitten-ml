@@ -59,6 +59,7 @@ void bind_unsupervised(nb::module_ &m) {
           "predict",
           [](const KMeans &self, Input X) { return self.predict(X); },
           nb::arg("X"), Release());
+  kmeans.attr("supports_nan") = false;
   bind_state(kmeans, &to_dict, &from_dict);
 
   nb::class_<PCA> pca(m, "PCA");
@@ -69,7 +70,12 @@ void bind_unsupervised(nb::module_ &m) {
       .def(
           "transform",
           [](const PCA &self, Input X) { return self.transform(X); },
-          nb::arg("X"), Release());
+          nb::arg("X"), Release())
+      .def(
+          "inverse_transform",
+          [](const PCA &self, Input Z) { return self.inverse_transform(Z); },
+          nb::arg("Z"), Release());
+  pca.attr("supports_nan") = false;
   bind_state(pca, &to_dict, &from_dict);
 }
 } // namespace kittenlearn::bindings

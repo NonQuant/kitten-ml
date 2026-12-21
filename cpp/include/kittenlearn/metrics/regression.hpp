@@ -2,12 +2,13 @@
 
 #include <Eigen/Dense>
 
+#include <cmath>
 #include <stdexcept>
 
 namespace kittenlearn::metrics {
 
-inline double mean_squared_error(const Eigen::MatrixXd &truth,
-                                 const Eigen::MatrixXd &prediction) {
+inline void validate_regression_inputs(const Eigen::MatrixXd &truth,
+                                       const Eigen::MatrixXd &prediction) {
   if (truth.size() == 0)
     throw std::invalid_argument("metric inputs must not be empty");
   if (truth.rows() != prediction.rows() || truth.cols() != prediction.cols())
@@ -15,7 +16,26 @@ inline double mean_squared_error(const Eigen::MatrixXd &truth,
   if (!truth.allFinite() || !prediction.allFinite())
     throw std::invalid_argument(
         "metric inputs must contain only finite values");
+}
+
+inline double mean_squared_error(const Eigen::MatrixXd &truth,
+                                 const Eigen::MatrixXd &prediction) {
+  validate_regression_inputs(truth, prediction);
   return (truth - prediction).array().square().mean();
+}
+
+inline double mean_absolute_error(const Eigen::MatrixXd &truth,
+                                  const Eigen::MatrixXd &prediction) {
+  validate_regression_inputs(truth, prediction);
+  return (truth - prediction).array().abs().mean();
+}
+
+// Uniform average of the per-output root mean squared errors, as in
+// scikit-learn, which is not the root of the overall mean.
+inline double root_mean_squared_error(const Eigen::MatrixXd &truth,
+                                      const Eigen::MatrixXd &prediction) {
+  validate_regression_inputs(truth, prediction);
+  return (truth - prediction).array().square().colwise().mean().sqrt().mean();
 }
 
 // Uniform average of per-output R². For constant targets return 1 for

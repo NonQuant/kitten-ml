@@ -46,6 +46,14 @@ template <class T> MatRM<T> PCA<T>::transform(Input X) const {
           s.components.template cast<double>().transpose())
       .template cast<T>();
 }
+template <class T> MatRM<T> PCA<T>::inverse_transform(Input Z) const {
+  const auto &s = state();
+  detail::validate_feature_count(Z, s.components.rows());
+  return ((Z.template cast<double>() * s.components.template cast<double>())
+              .rowwise() +
+          s.mean.row(0))
+      .template cast<T>();
+}
 template <class T> MatRM<T> PCA<T>::fit_transform(Input X) {
   fit(X);
   return transform(X);
