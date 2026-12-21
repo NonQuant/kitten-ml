@@ -291,11 +291,11 @@ class Model(BaseEstimator):
                 "supports them, such as a decision tree or nearest neighbours"
             )
 
-    def _make_core(self) -> Any:
+    def _make_core(self, **options: Any) -> Any:
         raise NotImplementedError
 
-    def _fit_core(self, *arrays: np.ndarray) -> None:
-        core = self._make_core()
+    def _fit_core(self, *arrays: np.ndarray, **options: Any) -> None:
+        core = self._make_core(**options)
         try:
             core.fit(*arrays)
         except RuntimeError as error:
