@@ -1,3 +1,4 @@
+import os
 from typing import Any
 
 import numpy as np
@@ -20,6 +21,12 @@ class Step(BaseEstimator, TransformerMixin):
     ``fit`` and ``transform`` accept array-likes, DataFrames and ``Split``s.
     Fitting on a validation or test split raises ``DataLeakageError``.
     """
+
+    def save(self, path: str | os.PathLike[str]) -> None:
+        """Write the fitted step to ``path``; read it with ``kittenlearn.load``."""
+        from kittenlearn.persistence import save
+
+        save(self, path)
 
     def get_feature_names_out(self) -> np.ndarray:
         """Return the names of the columns that ``transform`` produces."""

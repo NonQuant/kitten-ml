@@ -1,4 +1,5 @@
 from kittenlearn._core import Tensor, __version__, no_grad
 from kittenlearn.datasets import Dataset
+from kittenlearn.persistence import load
 
-__all__ = ["Dataset", "Tensor", "__version__", "no_grad"]
+__all__ = ["Dataset", "Tensor", "__version__", "load", "no_grad"]

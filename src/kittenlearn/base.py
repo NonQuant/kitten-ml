@@ -2,6 +2,7 @@
 
 import copy
 import inspect
+import os
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -36,6 +37,13 @@ from kittenlearn.metrics import (
 from kittenlearn.utils.tabular import as_table
 from kittenlearn.utils.validation import check_array, check_is_fitted
 
+_REGISTRY: dict[str, type] = {}
+
+
+def registered_class(name: str) -> type | None:
+    """Return the estimator class with this ``module.qualname``, if defined."""
+    return _REGISTRY.get(name)
+
 
 class BaseEstimator:
     """Parameter handling shared by all models and preprocessing steps.
@@ -44,6 +52,10 @@ class BaseEstimator:
     unchanged under the same name; fitted state goes in attributes ending in
     ``_``.
     """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        _REGISTRY[f"{cls.__module__}.{cls.__qualname__}"] = cls
 
     @classmethod
     def _param_names(cls) -> list[str]:
@@ -277,6 +289,15 @@ class Model(BaseEstimator):
                 f"{column!r}); fill them with SimpleImputer, or use a model that "
                 "supports them, such as a decision tree or nearest neighbours"
             )
+
+    def save(self, path: str | os.PathLike[str]) -> None:
+        """Write the fitted model, with its preprocessing, to ``path``.
+
+        Read it back with ``kittenlearn.load``; the file holds no pickle.
+        """
+        from kittenlearn.persistence import save
+
+        save(self, path)
 
     def evaluate(
         self,
