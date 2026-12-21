@@ -68,6 +68,7 @@ nb::dict to_dict(const Tree::State &state) {
   const auto n_nodes = static_cast<Eigen::Index>(state.nodes.size());
   Indices feature(n_nodes), left(n_nodes), right(n_nodes);
   Eigen::VectorXf threshold(n_nodes);
+  Eigen::Matrix<bool, Eigen::Dynamic, 1> missing_left(n_nodes);
   MatRM<float> value(n_nodes, state.n_outputs);
   for (Eigen::Index i = 0; i < n_nodes; ++i) {
     const auto &node = state.nodes[static_cast<std::size_t>(i)];
@@ -75,6 +76,7 @@ nb::dict to_dict(const Tree::State &state) {
     left(i) = node.left;
     right(i) = node.right;
     threshold(i) = node.threshold;
+    missing_left(i) = node.missing_left;
     value.row(i) = Eigen::Map<const Eigen::RowVectorXf>(node.value.data(),
                                                         state.n_outputs);
   }
@@ -85,6 +87,7 @@ nb::dict to_dict(const Tree::State &state) {
   values["left"] = copied(left);
   values["right"] = copied(right);
   values["threshold"] = copied(threshold);
+  values["missing_left"] = copied(missing_left);
   values["value"] = copied(value);
   return values;
 }
@@ -93,17 +96,21 @@ void from_dict(const nb::dict &values, Tree::State &state) {
   const auto left = entry<Indices>(values, "left");
   const auto right = entry<Indices>(values, "right");
   const auto threshold = entry<Eigen::VectorXf>(values, "threshold");
+  const auto missing_left =
+      entry<Eigen::Matrix<bool, Eigen::Dynamic, 1>>(values, "missing_left");
   const auto value = entry<MatRM<float>>(values, "value");
   const auto n_nodes = feature.size();
   if (left.size() != n_nodes || right.size() != n_nodes ||
-      threshold.size() != n_nodes || value.rows() != n_nodes)
+      threshold.size() != n_nodes || missing_left.size() != n_nodes ||
+      value.rows() != n_nodes)
     throw std::invalid_argument("tree state arrays differ in length");
   state.n_features = entry<Eigen::Index>(values, "n_features");
   state.n_outputs = entry<Eigen::Index>(values, "n_outputs");
   for (Eigen::Index i = 0; i < n_nodes; ++i) {
     const float *row = value.row(i).data();
     state.nodes.push_back({feature(i), left(i), right(i), threshold(i),
-                           std::vector<float>(row, row + value.cols())});
+                           std::vector<float>(row, row + value.cols()),
+                           missing_left(i)});
   }
 }
 

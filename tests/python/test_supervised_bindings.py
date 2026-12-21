@@ -86,3 +86,16 @@ def test_inconsistent_tree_state_is_refused():
     state["left"] = state["left"][:-1]
     with pytest.raises(ValueError, match="differ in length"):
         model.set_state(state)
+
+
+def test_tree_state_keeps_where_missing_values_go():
+    features = X.copy()
+    features[0, 0] = features[3, 1] = np.nan
+    model, restored = _core.DecisionTreeClassifier(), _core.DecisionTreeClassifier()
+    model.fit(features, LABELS, 2)
+    restored.set_state(model.get_state())
+    queries = np.array([[np.nan, 0.2], [5.2, np.nan]], dtype=np.float32)
+    np.testing.assert_array_equal(
+        restored.get_state()["missing_left"], model.get_state()["missing_left"]
+    )
+    np.testing.assert_array_equal(restored.predict(queries), model.predict(queries))

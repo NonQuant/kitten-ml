@@ -10,6 +10,9 @@ public:
     Eigen::Index feature = -1, left = -1, right = -1;
     T threshold = 0;
     std::vector<T> value;
+    // Rows missing the split feature follow the child that received more
+    // training rows.
+    bool missing_left = true;
   };
   struct State {
     Eigen::Index n_features = 0, n_outputs = 0;
@@ -25,6 +28,14 @@ protected:
   MatRM<T> predict_values(Input X) const;
 
 private:
+  struct Candidate {
+    Eigen::Index feature = -1;
+    T threshold = 0;
+    double gain = 0;
+    bool missing_left = true;
+  };
+  Candidate best_split(Input X, Input y,
+                       const std::vector<Eigen::Index> &rows) const;
   Eigen::Index build(State &s, Input X, Input y,
                      const std::vector<Eigen::Index> &rows, int depth) const;
   int max_depth_, min_split_;

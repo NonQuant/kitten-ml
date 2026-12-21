@@ -186,3 +186,48 @@ TEST_CASE("A larger L2 penalty shrinks logistic regression weights",
   REQUIRE_THROWS_AS(classical::LinearRegression<double>(0.1, 10, NAN),
                     std::invalid_argument);
 }
+TEST_CASE("Trees skip missing values when scoring and route them by size",
+          "[classical][nan]") {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  MatRM<double> X(7, 2);
+  // Column 0 separates the classes wherever it is present; column 1 is noise.
+  X << 0, 5, 1, nan, 2, 1, nan, 4, 10, 2, 11, 3, 12, 0;
+  Labels y(7);
+  y << 0, 0, 0, 0, 1, 1, 1;
+  classical::DecisionTreeClassifier<double> tree(1);
+  tree.fit(X, y, 2);
+  const auto &root = tree.state().nodes[0];
+  REQUIRE(root.feature == 0);
+  REQUIRE(root.threshold == 6);
+  // Three present rows went left and three right, so ties go left.
+  REQUIRE(root.missing_left);
+  MatRM<double> query(2, 2);
+  query << nan, 0, 11, nan;
+  Labels expected(2);
+  expected << 0, 1;
+  REQUIRE(tree.predict(query) == expected);
+
+  X(0, 0) = nan;
+  X(1, 0) = 1;
+  tree.fit(X, y, 2);
+  // Now two present rows go left and three right.
+  REQUIRE_FALSE(tree.state().nodes[0].missing_left);
+  REQUIRE(tree.predict(query)(0) == 1);
+
+  X(2, 0) = std::numeric_limits<double>::infinity();
+  REQUIRE_THROWS_AS(tree.fit(X, y, 2), std::invalid_argument);
+}
+TEST_CASE("Trees fitted without missing values split as before",
+          "[classical][nan]") {
+  MatRM<double> X(6, 2), y(6, 1);
+  X << 0, 3, 1, 2, 2, 1, 3, 0, 4, 5, 5, 4;
+  y << 1, 1, 2, 2, 5, 5;
+  classical::DecisionTreeRegressor<double> tree;
+  REQUIRE(tree.fit(X, y).predict(X) == y);
+  const auto &root = tree.state().nodes[0];
+  REQUIRE(root.feature == 0);
+  REQUIRE(root.threshold == 3.5);
+  MatRM<double> nan_row(1, 2);
+  nan_row << std::numeric_limits<double>::quiet_NaN(), 0;
+  REQUIRE(std::isfinite(tree.predict(nan_row)(0, 0)));
+}
