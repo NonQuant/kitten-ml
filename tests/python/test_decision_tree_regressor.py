@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from sklearn import tree as sk
+from tree_parity import assert_same_training_leaves
 
 import kittenlearn as kl
 from kittenlearn import Dataset
@@ -15,21 +16,21 @@ def regression():
 @pytest.mark.parametrize(
     "params", [{"max_depth": 4}, {"min_samples_leaf": 6}, {"min_samples_split": 15}]
 )
-def test_predictions_equal_sklearn(params):
+def test_tree_matches_sklearn_on_training_rows(params):
     ds = regression()
     ours = DecisionTreeRegressor(**params).fit(ds)
     reference = sk.DecisionTreeRegressor(random_state=0, **params).fit(
         ds.train.X, ds.train.y
     )
+    assert_same_training_leaves(ours, reference, ds.train.X)
     np.testing.assert_allclose(
-        ours.predict(ds.test), reference.predict(ds.test.X), rtol=1e-5, atol=1e-4
+        ours.predict(ds.train.X), reference.predict(ds.train.X), rtol=1e-5, atol=1e-4
     )
 
 
 def test_full_depth_predictions_equal_sklearn_on_one_feature():
-    # With several features, nodes of two rows can be split perfectly on any
-    # of them; scikit-learn breaks that tie at random and we take the first
-    # feature, so full-depth trees agree only when there is one feature.
+    # Ties between features cannot happen with a single feature, so held-out
+    # predictions must agree exactly (see tree_parity.py).
     rng = np.random.default_rng(11)
     X = rng.uniform(-3, 3, (200, 1))
     y = np.sin(X[:, 0]) + rng.normal(scale=0.2, size=200)

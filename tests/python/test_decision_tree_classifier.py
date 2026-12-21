@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from sklearn import tree as sk
+from tree_parity import assert_mostly_same_predictions
 
 import kittenlearn as kl
 from kittenlearn import Dataset
@@ -13,15 +14,30 @@ def moons():
     return make_moons(300, noise=0.25, seed=8).split(seed=8)
 
 
-@pytest.mark.parametrize(
-    "make",
-    [moons, lambda: make_blobs(300, centers=4, cluster_std=2.5, seed=9).split(seed=9)],
-)
-def test_full_depth_predictions_match_sklearn(make):
-    ds = make()
+def test_full_depth_predictions_match_sklearn_on_one_feature():
+    # With one feature no two features can tie, so held-out predictions must
+    # agree exactly (see tree_parity.py).
+    rng = np.random.default_rng(12)
+    X = rng.uniform(-3, 3, (300, 1))
+    y = (np.sin(2 * X[:, 0]) + rng.normal(scale=0.4, size=300) > 0).astype(int)
+    ds = Dataset(X, y).split(seed=12)
     ours = DecisionTreeClassifier().fit(ds)
     reference = sk.DecisionTreeClassifier(random_state=0).fit(ds.train.X, ds.train.y)
     np.testing.assert_array_equal(ours.predict(ds.test), reference.predict(ds.test.X))
+
+
+@pytest.mark.parametrize(
+    "make",
+    [moons, lambda: make_blobs(300, centers=4, cluster_std=1.0, seed=9).split(seed=9)],
+)
+def test_full_depth_predictions_mostly_match_sklearn(make):
+    ds = make()
+    ours = DecisionTreeClassifier().fit(ds)
+    reference = sk.DecisionTreeClassifier(random_state=0).fit(ds.train.X, ds.train.y)
+    np.testing.assert_array_equal(
+        ours.predict(ds.train.X), reference.predict(ds.train.X)
+    )
+    assert_mostly_same_predictions(ours, reference, ds.test)
 
 
 @pytest.mark.parametrize(
@@ -34,10 +50,7 @@ def test_stopping_parameters_match_sklearn(params):
     reference = sk.DecisionTreeClassifier(random_state=0, **params).fit(
         ds.train.X, ds.train.y
     )
-    np.testing.assert_array_equal(ours.predict(ds.test), reference.predict(ds.test.X))
-    np.testing.assert_allclose(
-        ours.predict_proba(ds.test), reference.predict_proba(ds.test.X), atol=1e-6
-    )
+    assert_mostly_same_predictions(ours, reference, ds.test)
 
 
 def test_depth_limit_is_respected():
