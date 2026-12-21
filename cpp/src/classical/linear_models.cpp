@@ -5,9 +5,9 @@
 #include <kittenlearn/ops.hpp>
 namespace kittenlearn::classical {
 template <class T>
-LinearRegression<T>::LinearRegression(T learning_rate, int iterations)
-    : rate_(learning_rate), iterations_(iterations) {
-  detail::validate_descent(rate_, iterations_);
+LinearRegression<T>::LinearRegression(T learning_rate, int iterations, T l2)
+    : rate_(learning_rate), iterations_(iterations), l2_(l2) {
+  detail::validate_descent(rate_, iterations_, l2_);
 }
 template <class T>
 LinearRegression<T> &LinearRegression<T>::fit(Input X, Input y) {
@@ -17,11 +17,13 @@ LinearRegression<T> &LinearRegression<T>::fit(Input X, Input y) {
                  static_cast<std::size_t>(y.cols())},
            true),
       bias(Shape{1, static_cast<std::size_t>(y.cols())}, true);
-  nn::SGD<T> optimizer({coef, bias}, rate_);
+  nn::SGD<T> weights({coef}, rate_, T(0), l2_), intercept({bias}, rate_);
   for (int i = 0; i < iterations_; ++i) {
-    optimizer.zero_grad();
+    weights.zero_grad();
+    intercept.zero_grad();
     mse_loss(matmul(input, coef) + bias, target).backward();
-    optimizer.step();
+    weights.step();
+    intercept.step();
     if (!coef.all_finite() || !bias.all_finite())
       throw std::runtime_error(
           "gradient descent diverged; reduce learning_rate");
@@ -49,9 +51,9 @@ template <class T> void LinearRegression<T>::set_state(State s) {
 }
 
 template <class T>
-LogisticRegression<T>::LogisticRegression(T learning_rate, int iterations)
-    : rate_(learning_rate), iterations_(iterations) {
-  detail::validate_descent(rate_, iterations_);
+LogisticRegression<T>::LogisticRegression(T learning_rate, int iterations, T l2)
+    : rate_(learning_rate), iterations_(iterations), l2_(l2) {
+  detail::validate_descent(rate_, iterations_, l2_);
 }
 template <class T>
 LogisticRegression<T> &
@@ -67,13 +69,15 @@ LogisticRegression<T>::fit(Input X, const Eigen::Ref<const Labels> &y,
                  static_cast<std::size_t>(n_classes)},
            true),
       bias(Shape{1, static_cast<std::size_t>(n_classes)}, true);
-  nn::SGD<T> optimizer({coef, bias}, rate_);
+  nn::SGD<T> weights({coef}, rate_, T(0), l2_), intercept({bias}, rate_);
   Tensor<T> targets(
       kernels::Cpu<T>::class_targets(y, static_cast<std::size_t>(n_classes)));
   for (int i = 0; i < iterations_; ++i) {
-    optimizer.zero_grad();
+    weights.zero_grad();
+    intercept.zero_grad();
     cross_entropy(matmul(input, coef) + bias, targets).backward();
-    optimizer.step();
+    weights.step();
+    intercept.step();
     if (!coef.all_finite() || !bias.all_finite())
       throw std::runtime_error(
           "gradient descent diverged; reduce learning_rate");

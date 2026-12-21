@@ -1,6 +1,9 @@
+#include <Eigen/Cholesky>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <kittenlearn/classical.hpp>
+#include <limits>
 using namespace kittenlearn;
 
 TEST_CASE("Classifiers return normalized vote and leaf probabilities",
@@ -136,4 +139,50 @@ TEST_CASE("Invalid fitted state and failed refits leave models unchanged",
   REQUIRE_THROWS_AS(
       linear.set_state({MatRM<double>::Ones(2, 2), MatRM<double>::Ones(1, 1)}),
       std::invalid_argument);
+}
+TEST_CASE("L2 penalty matches the ridge closed form and shrinks weights",
+          "[classical][l2]") {
+  MatRM<double> X(5, 2), y(5, 1);
+  X << -2, 1, -1, -1, 0, 0.5, 1, -0.5, 2, 0;
+  y << -3, -2, 0.5, 2, 3.5;
+  const double l2 = 0.4;
+  classical::LinearRegression<double> ridge(0.1, 5000, l2);
+  ridge.fit(X, y);
+  // The columns of X are centred, so the intercept is the mean of y and the
+  // weights solve (X'X + n * l2 / 2 * I) w = X'y.
+  const auto n = static_cast<double>(X.rows());
+  MatRM<double> system = X.transpose() * X;
+  system.diagonal().array() += n * l2 / 2;
+  MatRM<double> expected = system.ldlt().solve(X.transpose() * y);
+  REQUIRE(ridge.state().coef.isApprox(expected, 1e-6));
+  REQUIRE(ridge.state().intercept(0, 0) == Catch::Approx(y.mean()));
+
+  classical::LinearRegression<double> plain(0.1, 5000, 0);
+  plain.fit(X, y);
+  MatRM<double> least_squares =
+      (X.transpose() * X).ldlt().solve(X.transpose() * y);
+  REQUIRE(plain.state().coef.isApprox(least_squares, 1e-6));
+  REQUIRE(ridge.state().coef.norm() < plain.state().coef.norm());
+}
+TEST_CASE("A larger L2 penalty shrinks logistic regression weights",
+          "[classical][l2]") {
+  MatRM<double> X(6, 1);
+  X << -3, -2, -1, 1, 2, 3;
+  Labels y(6);
+  y << 0, 0, 1, 0, 1, 1;
+  double previous = std::numeric_limits<double>::infinity();
+  for (double l2 : {0.0, 0.1, 1.0}) {
+    classical::LogisticRegression<double> model(0.1, 2000, l2);
+    const double norm = model.fit(X, y, 2).state().coef.norm();
+    REQUIRE(norm < previous);
+    previous = norm;
+  }
+  classical::LogisticRegression<double> unpenalised(0.1, 2000, 0),
+      fallback(0.1, 2000);
+  REQUIRE(unpenalised.fit(X, y, 2).predict_proba(X) ==
+          fallback.fit(X, y, 2).predict_proba(X));
+  REQUIRE_THROWS_AS(classical::LogisticRegression<double>(0.1, 10, -1),
+                    std::invalid_argument);
+  REQUIRE_THROWS_AS(classical::LinearRegression<double>(0.1, 10, NAN),
+                    std::invalid_argument);
 }
