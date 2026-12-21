@@ -1,8 +1,10 @@
 """Base classes shared by every model and preprocessing step."""
 
 import copy
+import functools
 import inspect
 import os
+import time
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -198,6 +200,11 @@ class Model(BaseEstimator):
 
     supports_nan = False
     _uses_val = False
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "fit" in vars(cls):
+            cls.fit = _timed(cls.fit)
 
     def _fit_input(self, X: Any, y: Any = None) -> TrainingData:
         dataset = self._as_dataset(X, y)
@@ -471,6 +478,18 @@ class Model(BaseEstimator):
 
     def _is_unsupervised(self) -> bool:
         return _kind(self) not in ("classifier", "regressor")
+
+
+def _timed(fit: Callable[..., Any]) -> Callable[..., Any]:
+    # Every model records how long fit took, for compare.
+    @functools.wraps(fit)
+    def timed_fit(self: Model, *args: Any, **kwargs: Any) -> Any:
+        start = time.perf_counter()
+        result = fit(self, *args, **kwargs)
+        self.fit_seconds_ = time.perf_counter() - start
+        return result
+
+    return timed_fit
 
 
 def _kind(model: Model) -> str | None:
