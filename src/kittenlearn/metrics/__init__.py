@@ -12,8 +12,10 @@ from kittenlearn.metrics.regression import (
     r2_score,
     root_mean_squared_error,
 )
+from kittenlearn.metrics.report import Report
 
 __all__ = [
+    "Report",
     "accuracy_score",
     "confusion_matrix",
     "f1_score",
