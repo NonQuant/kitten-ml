@@ -3,7 +3,7 @@ from typing import Any, Self
 import numpy as np
 
 from kittenlearn import _core
-from kittenlearn.base import ClassifierMixin, Model
+from kittenlearn.base import ClassifierMixin, Model, RegressorMixin
 from kittenlearn.utils.validation import check_number
 
 UNLIMITED_DEPTH = 2**31 - 1
@@ -97,3 +97,42 @@ class DecisionTreeClassifier(ClassifierMixin, _Tree):
 
     def _make_core(self) -> Any:
         return _core.DecisionTreeClassifier(*self._core_arguments())
+
+
+class DecisionTreeRegressor(RegressorMixin, _Tree):
+    """Decision tree splitting on variance reduction; leaves predict the mean.
+
+    Split search, ``random_state`` and missing values work as in
+    ``DecisionTreeClassifier``.
+
+    Parameters
+    ----------
+    max_depth : int, default=None
+    min_samples_split : int, default=2
+    min_samples_leaf : int, default=1
+    random_state : int, default=0
+
+    Attributes
+    ----------
+    tree_ : dict of ndarray
+    n_features_in_ : int
+    feature_names_in_ : ndarray of str
+    """
+
+    def fit(self, X: Any, y: Any = None) -> Self:
+        """Grow the tree on the training split of a Dataset, or on ``(X, y)``."""
+        data = self._fit_input(X, y)
+        self._fit_core(data.X, data.y.reshape(-1, 1))
+        return self
+
+    def predict(self, X: Any) -> np.ndarray:
+        """Predict targets for raw rows (preprocessed as at fit) or a Split.
+
+        Returns
+        -------
+        ndarray of float32, shape (n_samples,)
+        """
+        return self._core_model.predict(self._predict_input(X))[:, 0]
+
+    def _make_core(self) -> Any:
+        return _core.DecisionTreeRegressor(*self._core_arguments())
