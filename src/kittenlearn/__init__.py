@@ -1,4 +1,4 @@
-from kittenlearn import nn
+from kittenlearn import nn, optim
 from kittenlearn._core import Tensor, __version__, no_grad
 from kittenlearn.datasets import Dataset
 from kittenlearn.metrics.compare import compare
@@ -14,4 +14,5 @@ __all__ = [
     "manual_seed",
     "nn",
     "no_grad",
+    "optim",
 ]
