@@ -1,10 +1,14 @@
 from kittenlearn.nn import functional
 from kittenlearn.nn.layers import Linear, ReLU, Sequential, Sigmoid, Tanh
+from kittenlearn.nn.loss import BCEWithLogitsLoss, CrossEntropyLoss, MSELoss
 from kittenlearn.nn.module import Module, Parameter
 from kittenlearn.nn.seed import manual_seed
 
 __all__ = [
+    "BCEWithLogitsLoss",
+    "CrossEntropyLoss",
     "Linear",
+    "MSELoss",
     "Module",
     "Parameter",
     "ReLU",
