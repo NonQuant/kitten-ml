@@ -9,10 +9,11 @@ from kittenlearn._core import Tensor, all_finite, no_grad
 from kittenlearn.base import DEFAULT_METRICS, Model, TrainingData, _Outputs, _scorer
 from kittenlearn.datasets import Dataset, Split
 from kittenlearn.exceptions import DivergenceError, ShapeError, TaskMismatchError
+from kittenlearn.metrics import accuracy_score, r2_score
 from kittenlearn.neural_network.callbacks import Callback, CallbackList
 from kittenlearn.neural_network.history import History
 from kittenlearn.nn.seed import check_seed
-from kittenlearn.utils.validation import check_number
+from kittenlearn.utils.validation import check_is_fitted, check_number
 
 OPTIMIZERS = {"adam": optim.Adam, "sgd": optim.SGD}
 LOSSES = (nn.MSELoss, nn.CrossEntropyLoss, nn.BCEWithLogitsLoss)
@@ -130,6 +131,46 @@ class NeuralNet(Model):
             vars(self).update(before)
             raise
         return self
+
+    def predict(self, X: Any) -> np.ndarray:
+        """Predict for raw rows (preprocessed as at fit) or a Split.
+
+        Returns
+        -------
+        ndarray of shape (n_samples,)
+            Values of ``classes_`` for classification, float32 for regression.
+        """
+        features = self._predict_input(X)
+        outputs = self._forward(features)
+        if self._estimator_type == "regressor":
+            return outputs.numpy()[:, 0]
+        return self._labels(outputs)
+
+    def predict_proba(self, X: Any) -> np.ndarray:
+        """Predict class probabilities, one column per class in ``classes_``.
+
+        Returns
+        -------
+        ndarray of float32, shape (n_samples, n_classes)
+
+        Raises
+        ------
+        TaskMismatchError
+            If the net was fitted on a regression task.
+        """
+        check_is_fitted(self)
+        if self._estimator_type == "regressor":
+            raise TaskMismatchError(
+                "predict_proba needs a classifier, but this NeuralNet was fitted "
+                "on a regression task"
+            )
+        return self._probabilities(self._forward(self._predict_input(X)))
+
+    def score(self, X: Any, y: Any) -> float:
+        """Return the accuracy or R² of ``predict(X)``, for scikit-learn interop."""
+        predicted = self.predict(X)
+        metric = r2_score if self._estimator_type == "regressor" else accuracy_score
+        return metric(y, predicted)
 
     def _train(
         self,
