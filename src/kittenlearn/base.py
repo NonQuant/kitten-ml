@@ -510,11 +510,17 @@ def _has_val(dataset: Dataset) -> bool:
 class _Outputs:
     """Predictions for one split, computed once and only when a metric asks."""
 
-    def __init__(self, model: Model, split: Split) -> None:
+    def __init__(
+        self,
+        model: Model,
+        split: Split,
+        predicted: np.ndarray | None = None,
+        probabilities: np.ndarray | None = None,
+    ) -> None:
         self.model, self.split = model, split
         self.y = split.y
-        self._predicted: np.ndarray | None = None
-        self._probabilities: np.ndarray | None = None
+        self._predicted = predicted
+        self._probabilities = probabilities
 
     @property
     def predicted(self) -> np.ndarray:

@@ -1,19 +1,23 @@
 import copy
+from collections.abc import Iterable
 from typing import Any, Self
 
 import numpy as np
 
 from kittenlearn import nn, optim
 from kittenlearn._core import Tensor, no_grad
-from kittenlearn.base import Model, TrainingData
-from kittenlearn.datasets import Dataset
+from kittenlearn.base import DEFAULT_METRICS, Model, TrainingData, _Outputs, _scorer
+from kittenlearn.datasets import Dataset, Split
 from kittenlearn.exceptions import ShapeError, TaskMismatchError
+from kittenlearn.neural_network.callbacks import Callback, CallbackList
+from kittenlearn.neural_network.history import History
 from kittenlearn.nn.seed import check_seed
 from kittenlearn.utils.validation import check_number
 
 OPTIMIZERS = {"adam": optim.Adam, "sgd": optim.SGD}
 LOSSES = (nn.MSELoss, nn.CrossEntropyLoss, nn.BCEWithLogitsLoss)
 DEFAULT_LR = 1e-3
+PROGRESS = ("loss", "val_loss", "val_accuracy", "val_r2")
 
 
 class NeuralNet(Model):
@@ -46,6 +50,9 @@ class NeuralNet(Model):
     ----------
     module_ : nn.Module
         The trained network.
+    history_ : History
+        ``loss`` of each epoch and, with a val split, ``val_loss`` and the
+        validation metrics such as ``val_accuracy``.
     classes_ : ndarray of shape (n_classes,), for classification
     n_features_in_ : int
     feature_names_in_ : ndarray of str
@@ -74,7 +81,17 @@ class NeuralNet(Model):
         # One deepcopy keeps an optimizer holding the parameters of its module.
         return type(self)(**copy.deepcopy(self.get_params(deep=False)))
 
-    def fit(self, X: Any, y: Any = None, *, epochs: int, batch_size: int = 32) -> Self:
+    def fit(
+        self,
+        X: Any,
+        y: Any = None,
+        *,
+        epochs: int,
+        batch_size: int = 32,
+        shuffle: bool = True,
+        callbacks: Iterable[Callback] = (),
+        verbose: int = 1,
+    ) -> Self:
         """Fit on a Dataset, using its val split if it has one, or on ``(X, y)``.
 
         Parameters
@@ -85,6 +102,12 @@ class NeuralNet(Model):
         epochs : int
             Passes over the training rows.
         batch_size : int, default=32
+        shuffle : bool, default=True
+            Visit the rows in a new order each epoch, drawn from ``seed``.
+        callbacks : iterable of Callback, default=()
+            For example ``EarlyStopping()``.
+        verbose : int, default=1
+            0 trains silently; otherwise one line is printed per epoch.
 
         Raises
         ------
@@ -94,16 +117,43 @@ class NeuralNet(Model):
         check_number("epochs", epochs, integer=True, positive=True)
         check_number("batch_size", batch_size, integer=True, positive=True)
         check_seed(self.seed)
+        callbacks = CallbackList(callbacks)
         dataset = self._as_dataset(X, y)
         before = dict(vars(self))
         try:
-            self._set_up(dataset)
+            self._train(dataset, epochs, batch_size, shuffle, callbacks, verbose)
         except BaseException:
             # A failed fit must not leave a half-fitted model behind.
             vars(self).clear()
             vars(self).update(before)
             raise
         return self
+
+    def _train(
+        self,
+        dataset: Dataset,
+        epochs: int,
+        batch_size: int,
+        shuffle: bool,
+        callbacks: CallbackList,
+        verbose: int,
+    ) -> None:
+        data, loss, optimizer = self._set_up(dataset)
+        self.history_ = History()
+        callbacks.on_train_begin(self, self._log_names(data.val))
+        for epoch in range(epochs):
+            order_seed = (self.seed + epoch) % 2**32
+            batches = dataset.train.batches(batch_size, shuffle, order_seed)
+            logs = {"loss": self._run_epoch(batches, loss, optimizer)}
+            if data.val is not None:
+                logs.update(self._validate(data.val, loss))
+            self.history_.append(logs)
+            if verbose:
+                print(_progress(epoch, epochs, logs))
+            if callbacks.on_epoch_end(self, epoch, logs):
+                break
+        callbacks.on_train_end(self)
+        self.module_.eval()
 
     def _set_up(
         self, dataset: Dataset
@@ -197,6 +247,61 @@ class NeuralNet(Model):
                 f"dataset needs (2, {n_outputs}); make the last layer {n_outputs} wide"
             )
 
+    def _run_epoch(
+        self,
+        batches: Iterable[tuple[Tensor, np.ndarray]],
+        loss: nn.loss.Loss,
+        optimizer: optim.Optimizer,
+    ) -> float:
+        self.module_.train()
+        total, rows = 0.0, 0
+        for features, targets in batches:
+            value = loss(self.module_(features), self._loss_targets(loss, targets))
+            optimizer.zero_grad()
+            value.backward()
+            optimizer.step()
+            total += value.item() * len(targets)
+            rows += len(targets)
+        return total / rows
+
+    def _loss_targets(self, loss: nn.loss.Loss, targets: np.ndarray) -> np.ndarray:
+        if isinstance(loss, nn.BCEWithLogitsLoss):
+            return np.eye(len(self.classes_), dtype=np.float32)[targets]
+        return targets
+
+    def _log_names(self, val: Split | None) -> tuple[str, ...]:
+        if val is None:
+            return ("loss",)
+        metrics = DEFAULT_METRICS[self._evaluation_task()]
+        return ("loss", "val_loss", *(f"val_{name}" for name in metrics))
+
+    def _validate(self, val: Split, loss: nn.loss.Loss) -> dict[str, float]:
+        outputs = self._forward(val.X)
+        task = self._evaluation_task()
+        value = loss(outputs, self._loss_targets(loss, val.y_encoded))
+        if task == "regression":
+            results = _Outputs(self, val, predicted=outputs.numpy()[:, 0])
+        else:
+            results = _Outputs(
+                self,
+                val,
+                predicted=self._labels(outputs),
+                probabilities=self._probabilities(outputs),
+            )
+        values = {"val_loss": value.item()}
+        for name in DEFAULT_METRICS[task]:
+            values[f"val_{name}"] = _scorer(name, task)(results)
+        return values
+
+    def _labels(self, outputs: Tensor) -> np.ndarray:
+        return self.classes_[outputs.numpy().argmax(axis=1)]
+
+    def _probabilities(self, outputs: Tensor) -> np.ndarray:
+        if isinstance(self.loss, nn.BCEWithLogitsLoss):
+            # Each column is its own sigmoid; this rescales a row to sum to 1.
+            return outputs.sigmoid().log().softmax(axis=1).numpy()
+        return outputs.softmax(axis=1).numpy()
+
     def _forward(self, features: np.ndarray) -> Tensor:
         was_training = self.module_.training
         self.module_.eval()
@@ -211,3 +316,8 @@ class NeuralNet(Model):
 
     def _raw_task(self, y: Any) -> None:
         return None
+
+
+def _progress(epoch: int, epochs: int, logs: dict[str, float]) -> str:
+    shown = "  ".join(f"{name}={logs[name]:.4f}" for name in PROGRESS if name in logs)
+    return f"epoch {epoch + 1}/{epochs}  {shown}"
