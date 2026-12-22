@@ -5,10 +5,10 @@ from typing import Any, Self
 import numpy as np
 
 from kittenlearn import nn, optim
-from kittenlearn._core import Tensor, no_grad
+from kittenlearn._core import Tensor, all_finite, no_grad
 from kittenlearn.base import DEFAULT_METRICS, Model, TrainingData, _Outputs, _scorer
 from kittenlearn.datasets import Dataset, Split
-from kittenlearn.exceptions import ShapeError, TaskMismatchError
+from kittenlearn.exceptions import DivergenceError, ShapeError, TaskMismatchError
 from kittenlearn.neural_network.callbacks import Callback, CallbackList
 from kittenlearn.neural_network.history import History
 from kittenlearn.nn.seed import check_seed
@@ -113,6 +113,8 @@ class NeuralNet(Model):
         ------
         ShapeError
             If the module does not fit the number of features or outputs.
+        DivergenceError
+            If an output, loss or weight becomes NaN or infinite; lower ``lr``.
         """
         check_number("epochs", epochs, integer=True, positive=True)
         check_number("batch_size", batch_size, integer=True, positive=True)
@@ -144,9 +146,9 @@ class NeuralNet(Model):
         for epoch in range(epochs):
             order_seed = (self.seed + epoch) % 2**32
             batches = dataset.train.batches(batch_size, shuffle, order_seed)
-            logs = {"loss": self._run_epoch(batches, loss, optimizer)}
+            logs = {"loss": self._run_epoch(epoch, batches, loss, optimizer)}
             if data.val is not None:
-                logs.update(self._validate(data.val, loss))
+                logs.update(self._validate(epoch, data.val, loss))
             self.history_.append(logs)
             if verbose:
                 print(_progress(epoch, epochs, logs))
@@ -249,17 +251,23 @@ class NeuralNet(Model):
 
     def _run_epoch(
         self,
+        epoch: int,
         batches: Iterable[tuple[Tensor, np.ndarray]],
         loss: nn.loss.Loss,
         optimizer: optim.Optimizer,
     ) -> float:
         self.module_.train()
         total, rows = 0.0, 0
-        for features, targets in batches:
-            value = loss(self.module_(features), self._loss_targets(loss, targets))
+        for batch, (features, targets) in enumerate(batches, start=1):
+            where = f"epoch {epoch + 1}, batch {batch}"
+            outputs = self.module_(features)
+            _require_finite(all_finite(outputs), "an output", where)
+            value = loss(outputs, self._loss_targets(loss, targets))
+            _require_finite(np.isfinite(value.item()), "the loss", where)
             optimizer.zero_grad()
             value.backward()
             optimizer.step()
+            _require_finite(all(map(all_finite, optimizer.params)), "a weight", where)
             total += value.item() * len(targets)
             rows += len(targets)
         return total / rows
@@ -275,10 +283,13 @@ class NeuralNet(Model):
         metrics = DEFAULT_METRICS[self._evaluation_task()]
         return ("loss", "val_loss", *(f"val_{name}" for name in metrics))
 
-    def _validate(self, val: Split, loss: nn.loss.Loss) -> dict[str, float]:
+    def _validate(self, epoch: int, val: Split, loss: nn.loss.Loss) -> dict[str, float]:
+        where = f"epoch {epoch + 1}, on the val split"
         outputs = self._forward(val.X)
+        _require_finite(all_finite(outputs), "an output", where)
         task = self._evaluation_task()
         value = loss(outputs, self._loss_targets(loss, val.y_encoded))
+        _require_finite(np.isfinite(value.item()), "the loss", where)
         if task == "regression":
             results = _Outputs(self, val, predicted=outputs.numpy()[:, 0])
         else:
@@ -316,6 +327,14 @@ class NeuralNet(Model):
 
     def _raw_task(self, y: Any) -> None:
         return None
+
+
+def _require_finite(finite: bool, what: str, where: str) -> None:
+    if not finite:
+        raise DivergenceError(
+            f"NeuralNet diverged at {where}: {what} became NaN or infinite; lower "
+            "lr, or standardise the features with StandardScaler"
+        )
 
 
 def _progress(epoch: int, epochs: int, logs: dict[str, float]) -> str:

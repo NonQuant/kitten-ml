@@ -54,6 +54,7 @@ void bind_nn(nb::module_ &m) {
       },
       nb::arg("in_features"), nb::arg("out_features"), nb::arg("seed"));
   m.def("assign", &assign, nb::arg("tensor"), nb::arg("values"));
+  m.def("all_finite", &FloatTensor::all_finite, nb::arg("tensor"));
   m.def("has_grad", &FloatTensor::has_grad, nb::arg("tensor"));
   m.def("sgd_step", &sgd_step, nb::arg("parameter"), nb::arg("velocity"),
         nb::arg("rate"), nb::arg("momentum"), nb::arg("weight_decay"));
