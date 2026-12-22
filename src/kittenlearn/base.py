@@ -123,6 +123,27 @@ class BaseEstimator:
         }
         return type(self)(**params)
 
+    def _saved_state(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return the parameters and the other attributes, as ``save`` keeps them."""
+        params = self.get_params(deep=False)
+        attributes = {
+            name: value for name, value in vars(self).items() if name not in params
+        }
+        return params, attributes
+
+    @classmethod
+    def _from_saved(
+        cls, params: dict[str, Any], attributes: dict[str, Any], module: Any = None
+    ) -> Self:
+        if module is not None:
+            raise ValueError(
+                f"module= loads a saved NeuralNet, but the file holds a {cls.__name__}"
+            )
+        estimator = cls(**params)
+        for name, value in attributes.items():
+            setattr(estimator, name, value)
+        return estimator
+
     def __repr__(self) -> str:
         defaults = inspect.signature(type(self).__init__).parameters
         changed = [

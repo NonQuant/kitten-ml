@@ -31,6 +31,14 @@ class Optimizer:
         self.weight_decay = weight_decay
         self._state: dict[int, Any] = {}
 
+    def options(self) -> dict[str, Any]:
+        """Return the settings, such as ``lr``, without the parameters."""
+        return {
+            name: value
+            for name, value in vars(self).items()
+            if name not in ("params", "_state")
+        }
+
     def zero_grad(self) -> None:
         for param in self.params:
             param.zero_grad()

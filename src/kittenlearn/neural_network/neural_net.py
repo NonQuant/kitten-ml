@@ -12,11 +12,17 @@ from kittenlearn.exceptions import DivergenceError, ShapeError, TaskMismatchErro
 from kittenlearn.metrics import accuracy_score, r2_score
 from kittenlearn.neural_network.callbacks import Callback, CallbackList
 from kittenlearn.neural_network.history import History
+from kittenlearn.nn.architecture import describe, rebuild
 from kittenlearn.nn.seed import check_seed
 from kittenlearn.utils.validation import check_is_fitted, check_number
 
 OPTIMIZERS = {"adam": optim.Adam, "sgd": optim.SGD}
-LOSSES = (nn.MSELoss, nn.CrossEntropyLoss, nn.BCEWithLogitsLoss)
+LOSSES = {
+    loss.__name__: loss
+    for loss in (nn.MSELoss, nn.CrossEntropyLoss, nn.BCEWithLogitsLoss)
+}
+# Saved files name classes; only these are ever built from a name.
+OPTIMIZER_CLASSES = {optimizer.__name__: optimizer for optimizer in OPTIMIZERS.values()}
 DEFAULT_LR = 1e-3
 PROGRESS = ("loss", "val_loss", "val_accuracy", "val_r2")
 
@@ -81,6 +87,46 @@ class NeuralNet(Model):
     def clone(self) -> Self:
         # One deepcopy keeps an optimizer holding the parameters of its module.
         return type(self)(**copy.deepcopy(self.get_params(deep=False)))
+
+    def _saved_state(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        params, attributes = super()._saved_state()
+        params["module"] = describe(self.module)
+        if type(self.optimizer) in OPTIMIZERS.values():
+            params["optimizer"] = {
+                "class": type(self.optimizer).__name__,
+                "options": self.optimizer.options(),
+            }
+        if self.loss is not None:
+            params["loss"] = type(self.loss).__name__
+        attributes["module_"] = describe(self.module_)
+        attributes["history_"] = dict(self.history_)
+        return params, attributes
+
+    @classmethod
+    def _from_saved(
+        cls,
+        params: dict[str, Any],
+        attributes: dict[str, Any],
+        module: nn.Module | None = None,
+    ) -> Self:
+        trained = attributes["module_"]
+        if module is None:
+            params["module"] = rebuild(params["module"])
+            network = rebuild(trained)
+        else:
+            params["module"] = module
+            network = copy.deepcopy(module)
+            network.load_state_dict(trained["state"])
+        attributes["module_"] = network.eval()
+        attributes["history_"] = History(attributes["history_"])
+        if params["loss"] is not None:
+            params["loss"] = LOSSES[params["loss"]]()
+        optimizer = params["optimizer"]
+        if isinstance(optimizer, dict):
+            params["optimizer"] = OPTIMIZER_CLASSES[optimizer["class"]](
+                params["module"].parameters(), **optimizer["options"]
+            )
+        return super()._from_saved(params, attributes)
 
     def fit(
         self,
@@ -218,7 +264,7 @@ class NeuralNet(Model):
         regression = task == "regression"
         if self.loss is None:
             return nn.MSELoss() if regression else nn.CrossEntropyLoss()
-        if type(self.loss) not in LOSSES:
+        if type(self.loss) not in LOSSES.values():
             raise TypeError(
                 "loss must be MSELoss, CrossEntropyLoss or BCEWithLogitsLoss, got "
                 f"{type(self.loss).__name__}; write the training loop yourself to "
