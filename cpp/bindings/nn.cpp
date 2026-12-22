@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <kittenlearn/ops.hpp>
 #include <nanobind/eigen/dense.h>
+#include <nanobind/ndarray.h>
 
 namespace nb = nanobind;
 
@@ -10,6 +11,16 @@ namespace {
 using FloatTensor = Tensor<float>;
 using Cpu = kernels::Cpu<float>;
 using LabelInput = Eigen::Ref<const Labels>;
+using ArrayInput = nb::ndarray<const float, nb::c_contig, nb::device::cpu>;
+
+// Optimizers keep a reference to each parameter, so new values are written into
+// its buffer instead of replacing the tensor.
+void assign(FloatTensor &tensor, const ArrayInput &values) {
+  auto &buffer = tensor.mutable_buffer();
+  if (values.size() != buffer.shape.size())
+    throw std::invalid_argument("assigned values differ in size");
+  std::copy_n(values.data(), values.size(), buffer.storage.data());
+}
 
 void sgd_step(FloatTensor &parameter, FloatTensor &velocity, float rate,
               float momentum, float weight_decay) {
@@ -35,6 +46,7 @@ void bind_nn(nb::module_ &m) {
       nb::arg("logits"), nb::arg("labels"));
   m.def("bce_with_logits", &bce_with_logits<float>, nb::arg("logits"),
         nb::arg("target"));
+  m.def("assign", &assign, nb::arg("tensor"), nb::arg("values"));
   m.def("has_grad", &FloatTensor::has_grad, nb::arg("tensor"));
   m.def("sgd_step", &sgd_step, nb::arg("parameter"), nb::arg("velocity"),
         nb::arg("rate"), nb::arg("momentum"), nb::arg("weight_decay"));

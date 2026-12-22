@@ -3,7 +3,7 @@ import pytest
 
 import kittenlearn as kl
 from kittenlearn import nn
-from kittenlearn.exceptions import DataError
+from kittenlearn.exceptions import DataError, ShapeError
 
 
 class Scale(nn.Module):
@@ -66,3 +66,51 @@ def test_calling_a_module_with_a_single_row_as_1d_raises():
 def test_a_module_without_forward_says_so():
     with pytest.raises(NotImplementedError, match="must define forward"):
         nn.Module()(np.ones((1, 1)))
+
+
+def test_train_and_eval_reach_every_submodule():
+    net = Net().eval()
+    assert not (net.training or net.first.training or net.second.training)
+    net.train()
+    assert net.training and net.first.training and net.second.training
+
+
+def test_zero_grad_clears_every_parameter():
+    net = Net()
+    net(np.ones((2, 3))).sum().backward()
+    assert all(parameter.grad is not None for parameter in net.parameters())
+    net.zero_grad()
+    assert all(parameter.grad is None for parameter in net.parameters())
+
+
+def test_state_dict_round_trips_into_the_same_parameter_objects():
+    source, target = Net(), Net()
+    source.first.factor = nn.Parameter([7.0])
+    parameters = target.parameters()
+    target.load_state_dict(source.state_dict())
+    assert target.first.factor.numpy() == [7]
+    assert all(a is b for a, b in zip(parameters, target.parameters()))
+
+
+def test_state_dict_holds_copies():
+    net = Net()
+    net.state_dict()["offset"][0] = 5
+    assert net.offset.numpy()[0] == 0
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (lambda state: state.pop("offset"), "missing \\['offset'\\]"),
+        (lambda state: state.update(extra=[1]), "unexpected \\['extra'\\]"),
+        (lambda state: state.update(offset=np.ones(4)), "shape \\(4,\\)"),
+    ],
+)
+def test_loading_a_state_that_does_not_match_changes_nothing(change, message):
+    net = Net()
+    state = net.state_dict()
+    state["first.factor"] = np.array([9.0])
+    change(state)
+    with pytest.raises(ShapeError, match=message):
+        net.load_state_dict(state)
+    assert net.first.factor.numpy() == [2]
