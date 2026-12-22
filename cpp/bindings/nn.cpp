@@ -1,5 +1,6 @@
 #include "bindings.hpp"
 #include <algorithm>
+#include <kittenlearn/nn/linear.hpp>
 #include <kittenlearn/ops.hpp>
 #include <nanobind/eigen/dense.h>
 #include <nanobind/ndarray.h>
@@ -46,6 +47,12 @@ void bind_nn(nb::module_ &m) {
       nb::arg("logits"), nb::arg("labels"));
   m.def("bce_with_logits", &bce_with_logits<float>, nb::arg("logits"),
         nb::arg("target"));
+  m.def(
+      "kaiming_normal",
+      [](int in_features, int out_features, std::uint32_t seed) {
+        return nn::Linear<float>(in_features, out_features, seed).W.detach();
+      },
+      nb::arg("in_features"), nb::arg("out_features"), nb::arg("seed"));
   m.def("assign", &assign, nb::arg("tensor"), nb::arg("values"));
   m.def("has_grad", &FloatTensor::has_grad, nb::arg("tensor"));
   m.def("sgd_step", &sgd_step, nb::arg("parameter"), nb::arg("velocity"),
