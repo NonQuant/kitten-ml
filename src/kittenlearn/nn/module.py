@@ -21,6 +21,9 @@ class Parameter(Tensor):
     def __init__(self, data: ArrayLike) -> None:
         super().__init__(np.asarray(data, dtype=np.float32), requires_grad=True)
 
+    def __deepcopy__(self, memo: dict) -> Self:
+        return type(self)(self.numpy())
+
 
 class Module:
     """Base class of layers and networks.

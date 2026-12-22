@@ -1,3 +1,5 @@
+import copy
+
 import numpy as np
 import pytest
 
@@ -56,3 +58,11 @@ def test_repr_shows_shape_and_dtype():
 def test_tensor_refuses_text():
     with pytest.raises(TypeError):
         kl.Tensor(np.array(["a", "b"]))
+
+
+def test_deepcopy_gives_an_independent_tensor():
+    tensor = kl.Tensor(np.zeros(2), requires_grad=True)
+    clone = copy.deepcopy(tensor)
+    (clone * 2).sum().backward()
+    assert clone.requires_grad and clone.grad is not None
+    assert tensor.grad is None

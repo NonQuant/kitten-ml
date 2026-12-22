@@ -246,7 +246,7 @@ class Model(BaseEstimator):
             )
         return Dataset(X, y, task=self._raw_task(y))
 
-    def _raw_task(self, y: Any) -> str:
+    def _raw_task(self, y: Any) -> str | None:
         if _kind(self) == "regressor":
             return "regression"
         try:

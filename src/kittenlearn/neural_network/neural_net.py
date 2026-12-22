@@ -1,0 +1,213 @@
+import copy
+from typing import Any, Self
+
+import numpy as np
+
+from kittenlearn import nn, optim
+from kittenlearn._core import Tensor, no_grad
+from kittenlearn.base import Model, TrainingData
+from kittenlearn.datasets import Dataset
+from kittenlearn.exceptions import ShapeError, TaskMismatchError
+from kittenlearn.nn.seed import check_seed
+from kittenlearn.utils.validation import check_number
+
+OPTIMIZERS = {"adam": optim.Adam, "sgd": optim.SGD}
+LOSSES = (nn.MSELoss, nn.CrossEntropyLoss, nn.BCEWithLogitsLoss)
+DEFAULT_LR = 1e-3
+
+
+class NeuralNet(Model):
+    """Train a network on a Dataset with the interface of the other models.
+
+    It is a classifier or a regressor according to the task of the data it is
+    fitted on. ``fit`` trains a copy of ``module``, starting from its current
+    weights, and keeps it as ``module_``; the objects passed in are not changed.
+
+    Parameters
+    ----------
+    module : nn.Module or nn.mlp(...)
+        Takes ``(n_rows, n_features)`` and returns ``(n_rows, n_outputs)``: one
+        output per class, or one for regression. ``nn.mlp`` gets both sizes
+        from the data.
+    optimizer : {"adam", "sgd"} or optim.Optimizer, default="adam"
+        An instance must hold the parameters of ``module``.
+    lr : float, default=1e-3
+        Learning rate, for ``"adam"`` and ``"sgd"``.
+    loss : nn.MSELoss, nn.CrossEntropyLoss or nn.BCEWithLogitsLoss, default=None
+        ``None`` is cross-entropy for classification and mean squared error for
+        regression. With ``BCEWithLogitsLoss`` each class output is scored
+        against 0 or 1.
+    weight_decay : float, default=0.0
+        L2 penalty on every parameter, for ``"adam"`` and ``"sgd"``.
+    seed : int, default=0
+        Seeds the batch order and the weights of an ``nn.mlp``.
+
+    Attributes
+    ----------
+    module_ : nn.Module
+        The trained network.
+    classes_ : ndarray of shape (n_classes,), for classification
+    n_features_in_ : int
+    feature_names_in_ : ndarray of str
+    """
+
+    _uses_val = True
+
+    def __init__(
+        self,
+        module: nn.Module | nn.MLPBuilder,
+        *,
+        optimizer: str | optim.Optimizer = "adam",
+        lr: float = DEFAULT_LR,
+        loss: nn.loss.Loss | None = None,
+        weight_decay: float = 0.0,
+        seed: int = 0,
+    ) -> None:
+        self.module = module
+        self.optimizer = optimizer
+        self.lr = lr
+        self.loss = loss
+        self.weight_decay = weight_decay
+        self.seed = seed
+
+    def clone(self) -> Self:
+        # One deepcopy keeps an optimizer holding the parameters of its module.
+        return type(self)(**copy.deepcopy(self.get_params(deep=False)))
+
+    def fit(self, X: Any, y: Any = None, *, epochs: int, batch_size: int = 32) -> Self:
+        """Fit on a Dataset, using its val split if it has one, or on ``(X, y)``.
+
+        Parameters
+        ----------
+        X : Dataset or array-like of shape (n_samples, n_features)
+        y : array-like of shape (n_samples,), default=None
+            Needed with an array ``X``; the task is inferred as by ``Dataset``.
+        epochs : int
+            Passes over the training rows.
+        batch_size : int, default=32
+
+        Raises
+        ------
+        ShapeError
+            If the module does not fit the number of features or outputs.
+        """
+        check_number("epochs", epochs, integer=True, positive=True)
+        check_number("batch_size", batch_size, integer=True, positive=True)
+        check_seed(self.seed)
+        dataset = self._as_dataset(X, y)
+        before = dict(vars(self))
+        try:
+            self._set_up(dataset)
+        except BaseException:
+            # A failed fit must not leave a half-fitted model behind.
+            vars(self).clear()
+            vars(self).update(before)
+            raise
+        return self
+
+    def _set_up(
+        self, dataset: Dataset
+    ) -> tuple[TrainingData, nn.loss.Loss, optim.Optimizer]:
+        if dataset.task == "unsupervised":
+            raise TaskMismatchError("NeuralNet learns a target; give the Dataset a y")
+        is_regression = dataset.task == "regression"
+        self._estimator_type = "regressor" if is_regression else "classifier"
+        if is_regression:
+            # Left over if the last fit was a classification.
+            vars(self).pop("classes_", None)
+        data = self._fit_input(dataset)
+        loss = self._resolve_loss(dataset.task)
+        self.module_, optimizer = self._build(data.X.shape[1], dataset.n_outputs)
+        self._check_widths(data.X.shape[1], dataset.n_outputs)
+        return data, loss, optimizer
+
+    def _resolve_loss(self, task: str) -> nn.loss.Loss:
+        regression = task == "regression"
+        if self.loss is None:
+            return nn.MSELoss() if regression else nn.CrossEntropyLoss()
+        if type(self.loss) not in LOSSES:
+            raise TypeError(
+                "loss must be MSELoss, CrossEntropyLoss or BCEWithLogitsLoss, got "
+                f"{type(self.loss).__name__}; write the training loop yourself to "
+                "use another one"
+            )
+        if isinstance(self.loss, nn.MSELoss) != regression:
+            raise TaskMismatchError(f"{self.loss!r} does not apply to a {task} task")
+        return self.loss
+
+    def _build(
+        self, n_features: int, n_outputs: int
+    ) -> tuple[nn.Module, optim.Optimizer]:
+        if isinstance(self.module, nn.MLPBuilder):
+            if isinstance(self.optimizer, optim.Optimizer):
+                raise ValueError(
+                    "nn.mlp creates its layers at fit, so an optimizer cannot hold "
+                    "them yet; pass optimizer='adam' or 'sgd'"
+                )
+            module = self.module.build(n_features, n_outputs, self.seed)
+            optimizer = self.optimizer
+        elif isinstance(self.module, nn.Module):
+            module, optimizer = copy.deepcopy((self.module, self.optimizer))
+        else:
+            raise TypeError(
+                f"module must be an nn.Module or nn.mlp(...), got "
+                f"{type(self.module).__name__}"
+            )
+        return module, self._resolve_optimizer(optimizer, module.parameters())
+
+    def _resolve_optimizer(
+        self, optimizer: str | optim.Optimizer, parameters: list[nn.Parameter]
+    ) -> optim.Optimizer:
+        if not parameters:
+            raise ValueError(
+                "module has no parameters to train; assign layers to attributes or "
+                "Sequential, not to a list"
+            )
+        if isinstance(optimizer, optim.Optimizer):
+            if self.lr != DEFAULT_LR or self.weight_decay:
+                raise ValueError(
+                    "lr and weight_decay apply to optimizer='adam' or 'sgd'; set "
+                    "them on your optimizer instead"
+                )
+            if {id(p) for p in optimizer.params} != {id(p) for p in parameters}:
+                raise ValueError(
+                    "optimizer does not hold the module's parameters; build it with "
+                    "module.parameters()"
+                )
+            return optimizer
+        if optimizer not in OPTIMIZERS:
+            raise ValueError(
+                f"optimizer must be one of {list(OPTIMIZERS)} or an optim instance, "
+                f"got {optimizer!r}"
+            )
+        return OPTIMIZERS[optimizer](
+            parameters, lr=self.lr, weight_decay=self.weight_decay
+        )
+
+    def _check_widths(self, n_features: int, n_outputs: int) -> None:
+        try:
+            outputs = self._forward(np.zeros((2, n_features), dtype=np.float32))
+        except ValueError as error:
+            raise ShapeError(
+                f"module does not accept the dataset's {n_features} features: {error}"
+            ) from error
+        if outputs.shape != (2, n_outputs):
+            raise ShapeError(
+                f"module gives outputs of shape {outputs.shape} for 2 rows, but the "
+                f"dataset needs (2, {n_outputs}); make the last layer {n_outputs} wide"
+            )
+
+    def _forward(self, features: np.ndarray) -> Tensor:
+        was_training = self.module_.training
+        self.module_.eval()
+        try:
+            with no_grad():
+                return self.module_(features)
+        finally:
+            self.module_.train(was_training)
+
+    def _is_unsupervised(self) -> bool:
+        return False
+
+    def _raw_task(self, y: Any) -> None:
+        return None
