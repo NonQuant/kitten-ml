@@ -123,6 +123,27 @@ class BaseEstimator:
         }
         return type(self)(**params)
 
+    def _saved_state(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return the parameters and the other attributes, as ``save`` keeps them."""
+        params = self.get_params(deep=False)
+        attributes = {
+            name: value for name, value in vars(self).items() if name not in params
+        }
+        return params, attributes
+
+    @classmethod
+    def _from_saved(
+        cls, params: dict[str, Any], attributes: dict[str, Any], module: Any = None
+    ) -> Self:
+        if module is not None:
+            raise ValueError(
+                f"module= loads a saved NeuralNet, but the file holds a {cls.__name__}"
+            )
+        estimator = cls(**params)
+        for name, value in attributes.items():
+            setattr(estimator, name, value)
+        return estimator
+
     def __repr__(self) -> str:
         defaults = inspect.signature(type(self).__init__).parameters
         changed = [
@@ -246,7 +267,7 @@ class Model(BaseEstimator):
             )
         return Dataset(X, y, task=self._raw_task(y))
 
-    def _raw_task(self, y: Any) -> str:
+    def _raw_task(self, y: Any) -> str | None:
         if _kind(self) == "regressor":
             return "regression"
         try:
@@ -510,11 +531,17 @@ def _has_val(dataset: Dataset) -> bool:
 class _Outputs:
     """Predictions for one split, computed once and only when a metric asks."""
 
-    def __init__(self, model: Model, split: Split) -> None:
+    def __init__(
+        self,
+        model: Model,
+        split: Split,
+        predicted: np.ndarray | None = None,
+        probabilities: np.ndarray | None = None,
+    ) -> None:
         self.model, self.split = model, split
         self.y = split.y
-        self._predicted: np.ndarray | None = None
-        self._probabilities: np.ndarray | None = None
+        self._predicted = predicted
+        self._probabilities = probabilities
 
     @property
     def predicted(self) -> np.ndarray:

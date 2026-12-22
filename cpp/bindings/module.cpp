@@ -8,4 +8,5 @@ NB_MODULE(_core, m) {
   kittenlearn::bindings::bind_unsupervised(m);
   kittenlearn::bindings::bind_data(m);
   kittenlearn::bindings::bind_metrics(m);
+  kittenlearn::bindings::bind_nn(m);
 }

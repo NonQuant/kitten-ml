@@ -40,12 +40,15 @@ def save(estimator: BaseEstimator, path: str | os.PathLike[str]) -> None:
         archive.writestr("arrays.npz", buffer.getvalue())
 
 
-def load(path: str | os.PathLike[str]) -> Any:
+def load(path: str | os.PathLike[str], module: Any = None) -> Any:
     """Read a model or preprocessing step written by ``save``.
 
     Parameters
     ----------
     path : str or path-like
+    module : nn.Module, default=None
+        For a ``NeuralNet`` whose module is your own class: an instance built
+        as the saved one was. The saved weights are loaded into a copy of it.
 
     Returns
     -------
@@ -56,7 +59,10 @@ def load(path: str | os.PathLike[str]) -> Any:
     FormatVersionError
         If the file was written in an unsupported format version.
     DataError
-        If the file is not a kitten-learn file.
+        If the file is not a kitten-learn file, or holds a custom module and
+        ``module`` is not given.
+    ShapeError
+        If the names or shapes of ``module`` differ from the saved weights.
     """
     try:
         with zipfile.ZipFile(path) as archive:
@@ -73,19 +79,15 @@ def load(path: str | os.PathLike[str]) -> Any:
             f"({_core.__version__}) reads version {FORMAT_VERSION}"
         )
     with np.load(content, allow_pickle=False) as arrays:
-        return _decode_estimator(meta["estimator"], arrays)
+        return _decode_estimator(meta["estimator"], arrays, module)
 
 
 def _encode_estimator(
     estimator: BaseEstimator, prefix: str, arrays: dict[str, np.ndarray]
 ) -> dict[str, Any]:
     cls = type(estimator)
-    params = estimator.get_params(deep=False)
-    attributes = {
-        name: value
-        for name, value in vars(estimator).items()
-        if name not in params and name != CORE_MODEL
-    }
+    params, attributes = estimator._saved_state()
+    attributes.pop(CORE_MODEL, None)
     core = getattr(estimator, CORE_MODEL, None)
     return {
         "class": f"{cls.__module__}.{cls.__qualname__}",
@@ -97,11 +99,13 @@ def _encode_estimator(
     }
 
 
-def _decode_estimator(spec: dict[str, Any], arrays: Any) -> BaseEstimator:
+def _decode_estimator(
+    spec: dict[str, Any], arrays: Any, module: Any = None
+) -> BaseEstimator:
     cls = _find_class(spec["class"])
-    estimator = cls(**_decode(spec["params"], arrays))
-    for name, value in _decode(spec["attributes"], arrays).items():
-        setattr(estimator, name, value)
+    estimator = cls._from_saved(
+        _decode(spec["params"], arrays), _decode(spec["attributes"], arrays), module
+    )
     if spec["core_state"] is not None:
         core = estimator._make_core()
         core.set_state(_decode(spec["core_state"], arrays))

@@ -57,6 +57,13 @@ void bind_tensor(nb::module_ &m) {
                          "float32");
                    })
       .def("numpy", &to_numpy)
+      .def(
+          "__deepcopy__",
+          [](const FloatTensor &self, const nb::dict &) {
+            return FloatTensor(kernels::Cpu<float>::copy(self.buffer()),
+                               self.requires_grad());
+          },
+          nb::arg("memo"))
       .def("item", &FloatTensor::item)
       .def("__repr__", &repr);
   bind_ops(tensor);

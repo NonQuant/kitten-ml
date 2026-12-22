@@ -10,12 +10,14 @@ same object to either kind of model. Names follow scikit-learn, so
 expect.
 
 The Python package is not on PyPI yet. What exists today is the C++ engine, its
-bindings, the `Dataset`, metrics and the classical models, and
+bindings, the `Dataset`, metrics, the classical models and neural networks, and
 [docs/PLAN.md](docs/PLAN.md) describes the way from here to v0.1:
 
 ```python
 import kittenlearn as kl
+from kittenlearn import nn
 from kittenlearn.linear_model import LogisticRegression
+from kittenlearn.neural_network import EarlyStopping, NeuralNet
 from kittenlearn.preprocessing import OneHotEncoder, SimpleImputer, StandardScaler
 from kittenlearn.tree import DecisionTreeClassifier
 
@@ -27,8 +29,11 @@ print(ds)
 
 logreg = LogisticRegression().fit(ds)
 tree = DecisionTreeClassifier(max_depth=5).fit(ds)
-print(kl.compare([logreg, tree], ds.val))
-tree.save("heart_tree.kl")
+net = NeuralNet(nn.mlp(hidden=[64, 32]), lr=1e-3)
+net.fit(ds, epochs=100, callbacks=[EarlyStopping(patience=10)])
+
+print(kl.compare([logreg, tree, net], ds.val))
+net.save("heart_mlp.kl")
 ```
 
 Install it from a clone with `pip install -e .[dev]` and run the tests with
@@ -42,7 +47,7 @@ Install it from a clone with `pip install -e .[dev]` and run the tests with
 | M1        | Compiled library and Python bindings                    | Done        |
 | M2        | `Dataset` with splitting and preprocessing              | Done        |
 | M3        | Metrics and classical models                            | Done        |
-| M4        | Neural networks on the same `Dataset`                   | Not started |
+| M4        | Neural networks on the same `Dataset`                   | Done        |
 | M5        | Docs, examples and benchmarks                           | Not started |
 | M6        | Wheels and PyPI release                                 | Not started |
 
